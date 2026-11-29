@@ -11,7 +11,7 @@ export const SidebarLinks = {
                 },
                 {
                     label: "Reports",
-                    link: "",
+                    link: "/reports",
                     icon: "hgi hgi-stroke hgi-rounded hgi-newspaper",
                 },
             ],
@@ -58,7 +58,7 @@ export const SidebarLinks = {
                 },
                 {
                     label: "Reports",
-                    link: "/cashier/teller/report",
+                    link: "/reports",
                     icon: "hgi hgi-stroke hgi-rounded hgi-newspaper",
                 },
             ],

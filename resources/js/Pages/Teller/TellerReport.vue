@@ -1,4 +1,4 @@
-<!-- resources/js/Pages/Teller/TellerReport.vue -->
+<!-- resources\js\Pages\Teller\TellerReport.vue -->
 <script setup>
 import { ref } from "vue";
 import { router } from "@inertiajs/vue3";
@@ -9,6 +9,8 @@ defineOptions({ layout: Layout });
 
 const props = defineProps({
     dates: { type: Array, required: true },
+    cashiers: { type: Array, default: () => [] },
+    isAdmin: { type: Boolean, default: false },
     filters: { type: Object, required: true },
 });
 
@@ -17,6 +19,7 @@ const props = defineProps({
 /* ------------------------------------------------------------------ */
 const from = ref(props.filters.from ?? "");
 const to = ref(props.filters.to ?? "");
+const cashierId = ref(props.filters.cashier_id ?? "all");
 
 function applyFilters() {
     router.get(
@@ -24,6 +27,11 @@ function applyFilters() {
         {
             from: from.value || undefined,
             to: to.value || undefined,
+            cashier_id: props.isAdmin
+                ? cashierId.value === "all"
+                    ? undefined
+                    : cashierId.value
+                : undefined,
         },
         { preserveState: true, preserveScroll: true, replace: true },
     );
@@ -32,6 +40,7 @@ function applyFilters() {
 function clearFilters() {
     from.value = "";
     to.value = "";
+    cashierId.value = "all";
     applyFilters();
 }
 
@@ -56,7 +65,6 @@ async function openSummary(businessDate) {
             headers: { Accept: "application/json" },
             credentials: "same-origin",
         });
-
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         summaryData.value = await res.json();
     } catch (e) {
@@ -75,9 +83,7 @@ function closeSummary() {
 
 function printSummary() {
     if (!summaryDate.value) return;
-
     const dateOnly = String(summaryDate.value).split(" ")[0].split("T")[0];
-
     window.open(
         route("teller.report.print", dateOnly),
         "_blank",
@@ -101,10 +107,8 @@ function money(n) {
 function formatDate(dateStr) {
     if (!dateStr) return "—";
     const dateOnly = String(dateStr).split(" ")[0].split("T")[0];
-
     const d = new Date(dateOnly + "T00:00:00");
     if (isNaN(d.getTime())) return "—";
-
     return d.toLocaleDateString("en-PH", {
         weekday: "short",
         year: "numeric",
@@ -120,20 +124,43 @@ function formatDate(dateStr) {
         <div>
             <h1 class="text-lg font-bold sm:text-xl">Teller Report</h1>
             <p class="text-xs opacity-60">
-                View your shift summaries and cash reports.
+                {{
+                    isAdmin
+                        ? "View shift summaries for any staff member."
+                        : "View your shift summaries and cash reports."
+                }}
             </p>
         </div>
 
         <!-- Filters -->
         <div class="rounded-xl bg-base-100/60 p-3 sm:p-4">
             <div
-                class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"
+                class="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between"
             >
-                <div class="flex flex-1 flex-col gap-3 sm:flex-row">
-                    <div class="form-control flex-1">
-                        <label class="label py-0.5"
-                            ><span class="label-text text-xs">From</span></label
+                <div class="grid flex-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    <div v-if="isAdmin" class="form-control">
+                        <label class="label py-0.5">
+                            <span class="label-text text-xs">Cashier</span>
+                        </label>
+                        <select
+                            v-model="cashierId"
+                            class="select select-sm select-bordered w-full text-xs"
                         >
+                            <option value="all">All Cashiers</option>
+                            <option
+                                v-for="c in cashiers"
+                                :key="c.id"
+                                :value="c.id"
+                            >
+                                {{ c.name }}
+                            </option>
+                        </select>
+                    </div>
+
+                    <div class="form-control">
+                        <label class="label py-0.5">
+                            <span class="label-text text-xs">From</span>
+                        </label>
                         <input
                             v-model="from"
                             type="date"
@@ -141,10 +168,10 @@ function formatDate(dateStr) {
                         />
                     </div>
 
-                    <div class="form-control flex-1">
-                        <label class="label py-0.5"
-                            ><span class="label-text text-xs">To</span></label
-                        >
+                    <div class="form-control">
+                        <label class="label py-0.5">
+                            <span class="label-text text-xs">To</span>
+                        </label>
                         <input
                             v-model="to"
                             type="date"
@@ -189,9 +216,7 @@ function formatDate(dateStr) {
                 />
             </svg>
             <p class="mt-3 text-sm font-medium">No shifts found</p>
-            <p class="mt-1 text-xs opacity-60">
-                Try adjusting your date range.
-            </p>
+            <p class="mt-1 text-xs opacity-60">Try adjusting your filters.</p>
         </div>
 
         <!-- Dates table -->
@@ -201,6 +226,7 @@ function formatDate(dateStr) {
                     <thead>
                         <tr class="text-[11px] uppercase opacity-70">
                             <th>Business Date</th>
+                            <th v-if="isAdmin">Cashier</th>
                             <th class="text-center">Transactions</th>
                             <th class="text-right">Revenue</th>
                             <th class="text-right hidden md:table-cell">
@@ -219,11 +245,17 @@ function formatDate(dateStr) {
                     <tbody>
                         <tr
                             v-for="d in dates"
-                            :key="d.business_date"
+                            :key="d.business_date + '|' + d.cashier_id"
                             class="hover:bg-base-200/40"
                         >
                             <td class="text-xs font-medium">
                                 {{ formatDate(d.business_date) }}
+                            </td>
+                            <td
+                                v-if="isAdmin"
+                                class="text-xs truncate max-w-40"
+                            >
+                                {{ d.cashier_name }}
                             </td>
                             <td class="text-center text-xs">
                                 {{ d.sale_count }}
@@ -269,7 +301,7 @@ function formatDate(dateStr) {
         </div>
     </div>
 
-    <!-- =============================== Summary Modal =============================== -->
+    <!-- Summary modal — unchanged -->
     <dialog class="modal" :class="{ 'modal-open': showSummary }">
         <div
             class="modal-box w-11/12 max-w-2xl p-4 sm:p-6 max-h-[90vh] overflow-y-auto"
@@ -296,7 +328,6 @@ function formatDate(dateStr) {
             </div>
 
             <div v-else-if="summaryData" class="space-y-4 text-xs">
-                <!-- Sales summary -->
                 <div>
                     <h4
                         class="mb-2 text-[11px] font-semibold uppercase tracking-wider text-primary"
@@ -335,7 +366,6 @@ function formatDate(dateStr) {
                     </div>
                 </div>
 
-                <!-- Cash summary -->
                 <div>
                     <h4
                         class="mb-2 text-[11px] font-semibold uppercase tracking-wider text-primary"
@@ -372,7 +402,6 @@ function formatDate(dateStr) {
                     </div>
                 </div>
 
-                <!-- Payment method breakdown -->
                 <div v-if="summaryData.payment_breakdown.length">
                     <h4
                         class="mb-2 text-[11px] font-semibold uppercase tracking-wider text-primary"
@@ -395,7 +424,6 @@ function formatDate(dateStr) {
                     </div>
                 </div>
 
-                <!-- Item breakdown -->
                 <div v-if="summaryData.item_breakdown.length">
                     <h4
                         class="mb-2 text-[11px] font-semibold uppercase tracking-wider text-primary"
@@ -433,7 +461,6 @@ function formatDate(dateStr) {
                     </div>
                 </div>
 
-                <!-- Transactions list -->
                 <div v-if="summaryData.sales.items.length">
                     <h4
                         class="mb-2 text-[11px] font-semibold uppercase tracking-wider text-primary"

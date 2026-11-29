@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers\Teller;
 
+use App\Enum\RoleEnum;
 use App\Http\Controllers\Controller;
 use App\Models\Denomination;
 use App\Models\Sale;
 use App\Models\SaleItem;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
@@ -16,73 +18,117 @@ class TellerReportController extends Controller
 {
     public function index(Request $request)
     {
-        $cashierId = Auth::id();
+        $user = Auth::user();
+        $isAdmin = $user->role === RoleEnum::Admin;
 
         $from = $request->query('from');
         $to = $request->query('to');
+        $cashierId = $request->query('cashier_id');
 
-        // One row per business date the cashier worked
-        $query = Sale::query()
+        // Admins can filter by any cashier; staff can only see themselves.
+        if (! $isAdmin) {
+            $cashierId = $user->id;
+        } elseif ($cashierId === 'all' || $cashierId === null || $cashierId === '') {
+            $cashierId = null; // means "all cashiers" for admin
+        }
+
+        $salesQuery = Sale::query()
             ->select(
                 'business_date',
+                'cashier_id',
                 DB::raw('COUNT(*) as sale_count'),
                 DB::raw('SUM(total) as total_revenue'),
                 DB::raw('SUM(discount) as total_discount'),
             )
-            ->where('cashier_id', $cashierId)
             ->where('status', 'completed')
-            ->groupBy('business_date')
+            ->groupBy('business_date', 'cashier_id')
             ->orderByDesc('business_date');
 
+        if ($cashierId) {
+            $salesQuery->where('cashier_id', $cashierId);
+        }
+
         if ($from) {
-            $query->whereDate('business_date', '>=', $from);
+            $salesQuery->whereDate('business_date', '>=', $from);
         }
-
         if ($to) {
-            $query->whereDate('business_date', '<=', $to);
+            $salesQuery->whereDate('business_date', '<=', $to);
         }
 
-        $dates = $query->get()->map(function ($row) use ($cashierId) {
-            $businessDate = Carbon::parse($row->business_date)
-                ->format('Y-m-d');
+        $rawRows = $salesQuery->get();
+
+        // Collect cashier names so the frontend can show them per row.
+        $cashierIds = $rawRows->pluck('cashier_id')->filter()->unique()->values();
+        $cashierNames = User::query()
+            ->whereIn('id', $cashierIds)
+            ->with('profile')
+            ->get()
+            ->mapWithKeys(function (User $u) {
+                $name = trim(
+                    ($u->profile?->firstname ?? '').' '.($u->profile?->lastname ?? '')
+                );
+
+                return [$u->id => $name !== '' ? $name : $u->email];
+            });
+
+        $dates = $rawRows->map(function ($row) use ($cashierNames) {
+            $businessDate = Carbon::parse($row->business_date)->format('Y-m-d');
 
             $beginning = (float) Denomination::query()
-                ->where('cashier_id', $cashierId)
+                ->where('cashier_id', $row->cashier_id)
                 ->where('type', 'cash_beginning')
                 ->whereDate('business_date', $businessDate)
                 ->sum('amount');
 
             $cashIn = (float) Denomination::query()
-                ->where('cashier_id', $cashierId)
+                ->where('cashier_id', $row->cashier_id)
                 ->where('type', 'cash_in')
                 ->whereDate('business_date', $businessDate)
                 ->sum('amount');
 
             $cashOut = (float) Denomination::query()
-                ->where('cashier_id', $cashierId)
+                ->where('cashier_id', $row->cashier_id)
                 ->where('type', 'cash_out')
                 ->whereDate('business_date', $businessDate)
                 ->sum('amount');
 
-            $expectedDrawer = $beginning + $cashIn - $cashOut;
-
             return [
                 'business_date' => $businessDate,
+                'cashier_id' => $row->cashier_id,
+                'cashier_name' => $cashierNames[$row->cashier_id] ?? '—',
                 'sale_count' => (int) $row->sale_count,
                 'total_revenue' => (float) $row->total_revenue,
                 'total_discount' => (float) $row->total_discount,
                 'cash_beginning' => $beginning,
                 'cash_in' => $cashIn,
                 'cash_out' => $cashOut,
-                'expected_drawer' => $expectedDrawer,
+                'expected_drawer' => $beginning + $cashIn - $cashOut,
             ];
         });
 
+        // Admin-only list of cashiers to filter by
+        $cashiers = $isAdmin
+            ? User::query()
+                ->where('role', RoleEnum::Staff->value)
+                ->with('profile')
+                ->orderBy('email')
+                ->get()
+                ->map(fn (User $u) => [
+                    'id' => $u->id,
+                    'name' => trim(
+                        ($u->profile?->firstname ?? '').' '.($u->profile?->lastname ?? '')
+                    ) ?: $u->email,
+                ])
+            : [];
+
         return Inertia::render('Teller/TellerReport', [
             'dates' => $dates,
+            'cashiers' => $cashiers,
+            'isAdmin' => $isAdmin,
             'filters' => [
                 'from' => $from,
                 'to' => $to,
+                'cashier_id' => $cashierId,
             ],
         ]);
     }
@@ -91,9 +137,7 @@ class TellerReportController extends Controller
     {
         $this->ensureOwnership($businessDate);
 
-        $summary = $this->buildSummary($businessDate);
-
-        return response()->json($summary);
+        return response()->json($this->buildSummary($businessDate));
     }
 
     public function print(string $businessDate)
@@ -104,8 +148,7 @@ class TellerReportController extends Controller
 
         $cashier = Auth::user();
         $cashierName = trim(
-            ($cashier->profile?->firstname ?? '').' '.
-            ($cashier->profile?->lastname ?? '')
+            ($cashier->profile?->firstname ?? '').' '.($cashier->profile?->lastname ?? '')
         ) ?: $cashier->email;
 
         return view('teller.report', [
@@ -121,14 +164,34 @@ class TellerReportController extends Controller
 
     private function ensureOwnership(string $businessDate): void
     {
+        $user = Auth::user();
+
+        if ($user->role === RoleEnum::Admin) {
+            // Admins can view any date that has records at all.
+            $exists = Sale::query()
+                ->where('status', 'completed')
+                ->whereDate('business_date', $businessDate)
+                ->exists()
+                || Denomination::query()
+                    ->whereDate('business_date', $businessDate)
+                    ->exists();
+
+            if (! $exists) {
+                abort(404, 'No record for this business date.');
+            }
+
+            return;
+        }
+
+        // Staff: only their own records
         $exists = Sale::query()
-            ->where('cashier_id', Auth::id())
+            ->where('cashier_id', $user->id)
             ->where('status', 'completed')
             ->whereDate('business_date', $businessDate)
             ->exists();
 
         $hasDenomination = Denomination::query()
-            ->where('cashier_id', Auth::id())
+            ->where('cashier_id', $user->id)
             ->whereDate('business_date', $businessDate)
             ->exists();
 
@@ -139,45 +202,44 @@ class TellerReportController extends Controller
 
     private function buildSummary(string $businessDate): array
     {
-        $cashierId = Auth::id();
+        $user = Auth::user();
+        $isAdmin = $user->role === RoleEnum::Admin;
 
-        // Sales
-        $sales = Sale::query()
-            ->where('cashier_id', $cashierId)
+        // Admin: summarise across all cashiers for the date.
+        // Staff: only their own.
+        $salesQuery = Sale::query()
             ->where('status', 'completed')
             ->whereDate('business_date', $businessDate)
             ->with(['items'])
-            ->orderBy('created_at')
-            ->get();
+            ->orderBy('created_at');
 
-        // Denominations
-        $beginning = Denomination::query()
-            ->where('cashier_id', $cashierId)
-            ->where('type', 'cash_beginning')
-            ->whereDate('business_date', $businessDate)
-            ->first();
+        if (! $isAdmin) {
+            $salesQuery->where('cashier_id', $user->id);
+        }
 
-        $cashInTotal = (float) Denomination::query()
-            ->where('cashier_id', $cashierId)
-            ->where('type', 'cash_in')
-            ->whereDate('business_date', $businessDate)
-            ->sum('amount');
+        $sales = $salesQuery->get();
 
-        $cashOutTotal = (float) Denomination::query()
-            ->where('cashier_id', $cashierId)
-            ->where('type', 'cash_out')
+        $denominationQuery = fn () => Denomination::query()
             ->whereDate('business_date', $businessDate)
-            ->sum('amount');
+            ->when(! $isAdmin, fn ($q) => $q->where('cashier_id', $user->id));
+
+        $beginning = $denominationQuery()->where('type', 'cash_beginning')->first();
+        $cashInTotal = (float) $denominationQuery()->where('type', 'cash_in')->sum('amount');
+        $cashOutTotal = (float) $denominationQuery()->where('type', 'cash_out')->sum('amount');
 
         $beginningAmount = (float) ($beginning?->amount ?? 0);
         $expectedDrawer = $beginningAmount + $cashInTotal - $cashOutTotal;
 
-        // Item breakdown (how many of each item was sold)
-        $itemBreakdown = SaleItem::query()
+        $itemBreakdownQuery = SaleItem::query()
             ->join('sales', 'sale_items.sale_id', '=', 'sales.id')
-            ->where('sales.cashier_id', $cashierId)
             ->where('sales.status', 'completed')
-            ->whereDate('sales.business_date', $businessDate)
+            ->whereDate('sales.business_date', $businessDate);
+
+        if (! $isAdmin) {
+            $itemBreakdownQuery->where('sales.cashier_id', $user->id);
+        }
+
+        $itemBreakdown = $itemBreakdownQuery
             ->select(
                 'sale_items.item_type',
                 'sale_items.item_name',
@@ -196,11 +258,15 @@ class TellerReportController extends Controller
                 'total_sales' => (float) $i->total_sales,
             ]);
 
-        // Payment method breakdown
-        $paymentBreakdown = Sale::query()
-            ->where('cashier_id', $cashierId)
+        $paymentBreakdownQuery = Sale::query()
             ->where('status', 'completed')
-            ->whereDate('business_date', $businessDate)
+            ->whereDate('business_date', $businessDate);
+
+        if (! $isAdmin) {
+            $paymentBreakdownQuery->where('cashier_id', $user->id);
+        }
+
+        $paymentBreakdown = $paymentBreakdownQuery
             ->select(
                 'payment_method',
                 DB::raw('COUNT(*) as count'),

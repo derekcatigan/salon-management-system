@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers\Teller;
 
+use App\Enum\BookingStatusEnum;
 use App\Http\Controllers\Controller;
+use App\Models\Booking;
 use App\Models\Denomination;
 use App\Models\Product;
 use App\Models\Sale;
@@ -21,6 +23,9 @@ class TellerController extends Controller
         $businessDate = now()->toDateString();
         $cashierId = Auth::id();
 
+        /* ------------------------------------------------------------------ */
+        /* Catalog */
+        /* ------------------------------------------------------------------ */
         $services = Service::active()
             ->orderBy('category')
             ->orderBy('name')
@@ -34,6 +39,7 @@ class TellerController extends Controller
             ]);
 
         $products = Product::query()
+            ->sellable()
             ->where('stock', '>', 0)
             ->orderBy('category')
             ->orderBy('name')
@@ -49,6 +55,32 @@ class TellerController extends Controller
                 'unit' => $p->unit,
             ]);
 
+        /* ------------------------------------------------------------------ */
+        /* Confirmed appointments for today / upcoming */
+        /* ------------------------------------------------------------------ */
+        $confirmed = Booking::query()
+            ->where('status', BookingStatusEnum::Confirmed->value)
+            ->whereDate('booking_date', '>=', $businessDate)
+            ->orderBy('booking_date')
+            ->orderBy('time_slot')
+            ->limit(50)
+            ->get()
+            ->map(fn (Booking $b) => [
+                'id' => $b->id,
+                'reference_no' => $b->reference_no,
+                'full_name' => $b->full_name,
+                'phone' => $b->phone,
+                'service_name' => $b->service_name,
+                'service_category' => $b->service_category,
+                'service_price' => (float) $b->service_price,
+                'service_duration' => $b->service_duration,
+                'booking_date' => $b->booking_date->format('Y-m-d'),
+                'time_slot' => $b->time_slot,
+            ]);
+
+        /* ------------------------------------------------------------------ */
+        /* Sales + drawer */
+        /* ------------------------------------------------------------------ */
         $todaySales = Sale::query()
             ->where('cashier_id', $cashierId)
             ->where('status', 'completed')
@@ -61,13 +93,13 @@ class TellerController extends Controller
             ->whereDate('business_date', $businessDate)
             ->first();
 
-        $cashIn = Denomination::query()
+        $cashIn = (float) Denomination::query()
             ->where('cashier_id', $cashierId)
             ->where('type', 'cash_in')
             ->whereDate('business_date', $businessDate)
             ->sum('amount');
 
-        $cashOut = Denomination::query()
+        $cashOut = (float) Denomination::query()
             ->where('cashier_id', $cashierId)
             ->where('type', 'cash_out')
             ->whereDate('business_date', $businessDate)
@@ -81,7 +113,14 @@ class TellerController extends Controller
             ->first();
 
         $cashBeginning = (float) ($beginning->amount ?? 0);
-        $expectedDrawer = $cashBeginning + $cashIn - $cashOut;
+
+        // Cash sales that landed in the drawer today
+        $cashSales = (float) $todaySales
+            ->where('payment_method', 'cash')
+            ->sum('total');
+
+        // Expected drawer uses cash beginning + cash in - cash out + cash sales
+        $expectedDrawer = $cashBeginning + $cashIn - $cashOut + $cashSales;
 
         $countedAmount = $drawerCount ? (float) $drawerCount->amount : null;
         $variance = $countedAmount !== null ? ($countedAmount - $expectedDrawer) : null;
@@ -89,25 +128,29 @@ class TellerController extends Controller
         return Inertia::render('Teller/Teller', [
             'services' => $services,
             'products' => $products,
+            'confirmedAppointments' => $confirmed,
             'recentSales' => $todaySales->sortByDesc('created_at')->take(10)->values()->map(fn (Sale $s) => [
                 'id' => $s->id,
                 'reference_no' => $s->reference_no,
                 'total' => (float) $s->total,
+                'payment_method' => $s->payment_method,
                 'created_at' => $s->created_at?->format('H:i'),
             ]),
             'stats' => [
                 'business_date' => $businessDate,
                 'today_count' => $todaySales->count(),
                 'today_revenue' => (float) $todaySales->sum('total'),
+                'cash_sales' => $cashSales,
                 'cash_beginning' => $cashBeginning,
-                'cash_in' => (float) $cashIn,
-                'cash_out' => (float) $cashOut,
+                'cash_in' => $cashIn,
+                'cash_out' => $cashOut,
                 'cash_drawer' => $expectedDrawer,
                 'expected_drawer' => $expectedDrawer,
                 'counted_amount' => $countedAmount,
                 'variance' => $variance,
                 'has_beginning' => (bool) $beginning,
                 'has_drawer_count' => (bool) $drawerCount,
+                'confirmed_appointments' => $confirmed->count(),
             ],
         ]);
     }
@@ -119,6 +162,9 @@ class TellerController extends Controller
             'items.*.item_type' => ['required', 'in:service,product'],
             'items.*.item_id' => ['required', 'uuid'],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:1000'],
+
+            'booking_ids' => ['nullable', 'array'],
+            'booking_ids.*' => ['nullable', 'uuid', 'exists:bookings,id'],
 
             'discount' => ['nullable', 'numeric', 'min:0'],
             'amount_paid' => ['required', 'numeric', 'min:0'],
@@ -155,6 +201,12 @@ class TellerController extends Controller
                     ];
                 } else {
                     $product = Product::lockForUpdate()->findOrFail($row['item_id']);
+
+                    if (! $product->sellable) {
+                        throw ValidationException::withMessages([
+                            'items' => "{$product->name} is not available for sale.",
+                        ]);
+                    }
 
                     if ($product->stock < $quantity) {
                         throw ValidationException::withMessages([
@@ -209,6 +261,19 @@ class TellerController extends Controller
                 SaleItem::create(array_merge($item, ['sale_id' => $sale->id]));
             }
 
+            /* ------------------------------------------------------------------ */
+            /* Mark linked bookings as completed + release their slots */
+            /* ------------------------------------------------------------------ */
+            if (! empty($data['booking_ids'])) {
+                Booking::query()
+                    ->whereIn('id', $data['booking_ids'])
+                    ->where('status', BookingStatusEnum::Confirmed->value)
+                    ->update(['status' => BookingStatusEnum::Completed->value]);
+            }
+
+            /* ------------------------------------------------------------------ */
+            /* Record cash denomination if provided */
+            /* ------------------------------------------------------------------ */
             if ($data['payment_method'] === 'cash' && ! empty($data['denomination'])) {
                 $breakdown = array_filter($data['denomination'], fn ($q) => (int) $q > 0);
                 $breakdownTotal = 0;
@@ -323,7 +388,6 @@ class TellerController extends Controller
 
         $businessDate = now()->toDateString();
 
-        // Prevent duplicate cash beginning
         if ($data['type'] === 'cash_beginning') {
             $exists = Denomination::query()
                 ->where('cashier_id', Auth::id())
@@ -338,7 +402,6 @@ class TellerController extends Controller
             }
         }
 
-        // Prevent duplicate drawer count
         if ($data['type'] === 'drawer_count') {
             $exists = Denomination::query()
                 ->where('cashier_id', Auth::id())

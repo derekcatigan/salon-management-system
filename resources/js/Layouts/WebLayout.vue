@@ -40,8 +40,12 @@ const logout = () => {
         <div class="drawer-content flex flex-col min-h-screen">
             <!-- Navbar -->
             <div
-                class="navbar bg-base-100/90 backdrop-blur-md w-full fixed top-0 z-50 transition-shadow duration-300"
-                :class="{ 'shadow-md': isScrolled }"
+                class="navbar w-full fixed top-0 z-50 transition-shadow duration-300 backdrop-blur-md border-b"
+                :class="isScrolled ? 'shadow-sm' : ''"
+                style="
+                    background-color: rgba(255, 255, 255, 0.9);
+                    border-color: #f4e9ec;
+                "
             >
                 <div class="flex-none lg:hidden">
                     <label
@@ -54,6 +58,7 @@ const logout = () => {
                             fill="none"
                             viewBox="0 0 24 24"
                             class="inline-block h-6 w-6 stroke-current"
+                            style="color: #4a2b2b"
                         >
                             <path
                                 stroke-linecap="round"
@@ -65,10 +70,21 @@ const logout = () => {
                     </label>
                 </div>
 
-                <!-- Brand -->
+                <!-- Brand + logo placeholder -->
                 <div class="mx-2 flex-1 px-2">
-                    <Link href="/" class="text-xl font-bold tracking-tight">
-                        MI Bella Vida
+                    <Link href="/" class="flex items-center gap-2.5 group">
+                        <img
+                            src="/public/assets/logos/SalonLogo.jpg"
+                            class="w-9 h-9 rounded-md flex items-center justify-center shrink-0"
+                            alt="MI Bella Vida"
+                        />
+
+                        <span
+                            class="text-lg sm:text-xl font-bold tracking-tight"
+                            style="color: #4a2b2b"
+                        >
+                            MI Bella Vida
+                        </span>
                     </Link>
                 </div>
 
@@ -79,6 +95,7 @@ const logout = () => {
                             <Link
                                 :href="link.link"
                                 class="flex items-center gap-2 font-medium"
+                                style="color: #4a2b2b"
                             >
                                 <i :class="link.icon" class="text-lg"></i>
                                 {{ link.label }}
@@ -91,10 +108,14 @@ const logout = () => {
                                 <div
                                     tabindex="0"
                                     role="button"
-                                    class="flex items-center gap-2 p-1 pr-3 rounded-full hover:bg-base-200 transition-colors cursor-pointer"
+                                    class="flex items-center gap-2 p-1 pr-3 rounded-full hover:bg-black/5 transition-colors cursor-pointer"
                                 >
                                     <div
-                                        class="avatar avatar-placeholder w-9 h-9 rounded-full bg-primary text-primary-content ring-2 ring-primary/20"
+                                        class="avatar avatar-placeholder w-9 h-9 rounded-full"
+                                        style="
+                                            background-color: #f9d9e0;
+                                            color: #7a2f3d;
+                                        "
                                     >
                                         <div
                                             class="flex items-center justify-center w-full h-full text-sm font-bold uppercase"
@@ -104,6 +125,7 @@ const logout = () => {
                                     </div>
                                     <span
                                         class="hidden xl:inline text-sm font-medium max-w-40 truncate"
+                                        style="color: #4a2b2b"
                                     >
                                         {{ user?.email }}
                                     </span>
@@ -114,14 +136,20 @@ const logout = () => {
 
                                 <ul
                                     tabindex="0"
-                                    class="menu menu-sm dropdown-content bg-base-100 rounded-2xl shadow-xl border border-base-300 z-60 w-60 mt-3 p-2"
+                                    class="menu menu-sm dropdown-content bg-base-100 rounded-2xl shadow-xl border z-60 w-60 mt-3 p-2"
+                                    style="border-color: #f4e9ec"
                                 >
                                     <li
-                                        class="menu-title px-3 py-2 border-b border-base-200 mb-1"
+                                        class="menu-title px-3 py-2 border-b mb-1"
+                                        style="border-color: #f4e9ec"
                                     >
                                         <div class="flex items-center gap-2">
                                             <div
-                                                class="avatar avatar-placeholder w-8 h-8 rounded-full bg-primary text-primary-content"
+                                                class="avatar avatar-placeholder w-8 h-8 rounded-full"
+                                                style="
+                                                    background-color: #f9d9e0;
+                                                    color: #7a2f3d;
+                                                "
                                             >
                                                 <div
                                                     class="flex items-center justify-center w-full h-full text-xs font-bold uppercase"
@@ -140,6 +168,16 @@ const logout = () => {
                                                 </p>
                                             </div>
                                         </div>
+                                    </li>
+                                    <li>
+                                        <Link
+                                            href="/mi-bella-la-vida/view-profile"
+                                        >
+                                            <i
+                                                class="hgi hgi-stroke hgi-rounded hgi-user"
+                                            ></i>
+                                            Profile
+                                        </Link>
                                     </li>
                                     <li>
                                         <Link
@@ -171,7 +209,11 @@ const logout = () => {
                         <li v-else>
                             <Link
                                 :href="route('auth.web.index')"
-                                class="btn btn-primary btn-sm text-primary-content ml-2"
+                                class="btn btn-sm ml-2 rounded-md normal-case border-0"
+                                style="
+                                    background-color: #c9a44c;
+                                    color: #ffffff;
+                                "
                             >
                                 Login
                             </Link>
@@ -190,12 +232,19 @@ const logout = () => {
 
             <!-- Footer -->
             <footer
-                class="footer footer-center bg-base-300 text-base-content p-10"
+                class="footer footer-center p-10 border-t"
+                style="
+                    background-color: #fdf0f3;
+                    border-color: #f4e9ec;
+                    color: #4a2b2b;
+                "
             >
                 <aside>
                     <p class="text-lg font-semibold">MI Bella Vida</p>
-                    <p>Your beauty, our passion.</p>
-                    <p class="text-sm opacity-60">
+                    <p class="text-sm" style="color: #7a5c5c">
+                        Your beauty, our passion.
+                    </p>
+                    <p class="text-xs mt-2" style="color: #a68888">
                         &copy; {{ new Date().getFullYear() }} MI Bella Vida. All
                         rights reserved.
                     </p>
@@ -210,12 +259,39 @@ const logout = () => {
                 aria-label="close sidebar"
                 class="drawer-overlay"
             ></label>
-            <ul class="menu bg-base-200 min-h-full w-80 p-4 gap-1">
-                <li class="menu-title text-lg font-bold">MI Bella Vida</li>
+            <ul
+                class="menu min-h-full w-80 p-4 gap-1"
+                style="background-color: #ffffff"
+            >
+                <!-- Mobile brand + logo -->
+                <li class="menu-title">
+                    <div class="flex items-center gap-2.5 py-1">
+                        <div
+                            class="w-9 h-9 rounded-md flex items-center justify-center shrink-0"
+                            style="background-color: #f9d9e0"
+                            aria-label="Logo placeholder"
+                        >
+                            <span
+                                class="text-[10px] font-semibold tracking-wider uppercase"
+                                style="color: #a06b76"
+                            >
+                                Logo
+                            </span>
+                        </div>
+                        <span
+                            class="text-lg font-bold tracking-tight"
+                            style="color: #4a2b2b"
+                        >
+                            MI Bella Vida
+                        </span>
+                    </div>
+                </li>
+
                 <li v-for="link in NavbarLinks.links" :key="link.label">
                     <Link
                         :href="link.link"
                         class="flex items-center gap-3 text-base"
+                        style="color: #4a2b2b"
                     >
                         <i :class="link.icon" class="text-xl"></i>
                         {{ link.label }}
@@ -225,10 +301,12 @@ const logout = () => {
                 <!-- Mobile logged-in -->
                 <li v-if="isCustomer" class="mt-4">
                     <div
-                        class="flex items-center gap-3 px-3 py-2 rounded-xl bg-base-300"
+                        class="flex items-center gap-3 px-3 py-2 rounded-xl"
+                        style="background-color: #fdf0f3"
                     >
                         <div
-                            class="avatar avatar-placeholder w-10 h-10 rounded-full bg-primary text-primary-content"
+                            class="avatar avatar-placeholder w-10 h-10 rounded-full"
+                            style="background-color: #f9d9e0; color: #7a2f3d"
                         >
                             <div
                                 class="flex items-center justify-center w-full h-full text-sm font-bold uppercase"
@@ -237,15 +315,32 @@ const logout = () => {
                             </div>
                         </div>
                         <div class="min-w-0">
-                            <p class="text-xs opacity-60">Signed in as</p>
-                            <p class="text-sm font-medium truncate">
+                            <p class="text-xs" style="color: #a06b76">
+                                Signed in as
+                            </p>
+                            <p
+                                class="text-sm font-medium truncate"
+                                style="color: #7a2f3d"
+                            >
                                 {{ user?.email }}
                             </p>
                         </div>
                     </div>
                 </li>
                 <li v-if="isCustomer">
-                    <Link href="/mi-bella-la-vida/view-appointment-history">
+                    <Link
+                        href="/mi-bella-la-vida/view-profile"
+                        style="color: #4a2b2b"
+                    >
+                        <i class="hgi hgi-stroke hgi-rounded hgi-user"></i>
+                        Profile
+                    </Link>
+                </li>
+                <li v-if="isCustomer">
+                    <Link
+                        href="/mi-bella-la-vida/view-appointment-history"
+                        style="color: #4a2b2b"
+                    >
                         <i
                             class="hgi hgi-stroke hgi-rounded hgi-document-attachment"
                         ></i>
@@ -269,7 +364,8 @@ const logout = () => {
                 <li v-else class="mt-4">
                     <Link
                         :href="route('auth.web.index')"
-                        class="btn btn-primary btn-block text-primary-content"
+                        class="btn btn-block rounded-md normal-case border-0"
+                        style="background-color: #c9a44c; color: #ffffff"
                     >
                         Login
                     </Link>

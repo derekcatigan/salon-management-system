@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 
 #[Fillable([
     'sku', 'name', 'category', 'brand',
-    'price', 'cost', 'stock', 'reorder_level',
+    'price', 'cost', 'stock', 'reorder_level', 'sellable',
     'unit', 'description',
 ])]
 class Product extends Model
@@ -22,12 +22,18 @@ class Product extends Model
             'cost' => 'decimal:2',
             'stock' => 'integer',
             'reorder_level' => 'integer',
+            'sellable' => 'boolean',
         ];
     }
 
     /* ------------------------------------------------------------------ */
     /* Scopes */
     /* ------------------------------------------------------------------ */
+    public function scopeSellable($query)
+    {
+        return $query->where('sellable', true);
+    }
+
     public function scopeLowStock($query)
     {
         return $query->whereColumn('stock', '<=', 'reorder_level')

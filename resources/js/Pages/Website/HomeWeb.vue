@@ -10,35 +10,30 @@ const page = usePage();
 const showSuccess = ref(false);
 const successMessage = ref("");
 
-// Placeholder service cards — static data only, no server logic yet
 const services = [
     {
+        number: "01",
         title: "Hair Styling",
         description:
-            "Precision cuts, vibrant coloring, and elegant styling tailored to your personality.",
-        icon: "hgi hgi-stroke hgi-rounded hgi-scissor",
-        accent: "from-rose-400/20 to-pink-500/10",
+            "Precision cuts, coloring, and styling tailored to the way you actually wear your hair.",
     },
     {
+        number: "02",
         title: "Makeup Artistry",
         description:
-            "Flawless bridal and event makeup using premium, skin-friendly products.",
-        icon: "hgi hgi-stroke hgi-rounded hgi-brush",
-        accent: "from-amber-300/20 to-orange-400/10",
+            "Bridal, event, and everyday makeup using products we'd put on our own skin.",
     },
     {
+        number: "03",
         title: "Nail Care",
         description:
-            "Luxurious manicures, pedicures, and custom nail art in a relaxing setting.",
-        icon: "hgi hgi-stroke hgi-rounded hgi-hand",
-        accent: "from-violet-300/20 to-purple-400/10",
+            "Manicures, pedicures, and nail art done cleanly, calmly, and with time to do it right.",
     },
     {
+        number: "04",
         title: "Spa & Massage",
         description:
-            "Rejuvenating body treatments and massages to restore your inner balance.",
-        icon: "hgi hgi-stroke hgi-rounded hgi-leaf-01",
-        accent: "from-emerald-300/20 to-teal-400/10",
+            "Body treatments and massages designed to send you back out the door lighter.",
     },
 ];
 
@@ -49,29 +44,17 @@ const hours = [
 ];
 
 const stats = [
-    { value: "10+", label: "Years of Experience" },
-    { value: "5k+", label: "Happy Customers" },
-    { value: "20+", label: "Expert Stylists" },
-    { value: "4.9", label: "Average Rating" },
+    { value: "10", suffix: "+", label: "Years open" },
+    { value: "5", suffix: "k+", label: "Customers served" },
+    { value: "20", suffix: "+", label: "Expert stylists" },
 ];
 
-// Quick perks shown on the CTA card
 const perks = [
-    {
-        icon: "hgi hgi-stroke hgi-rounded hgi-clock-01",
-        label: "Takes under a minute",
-    },
-    {
-        icon: "hgi hgi-stroke hgi-rounded hgi-calendar-03",
-        label: "Pick any date & time",
-    },
-    {
-        icon: "hgi hgi-stroke hgi-rounded hgi-shield-01",
-        label: "No account required",
-    },
+    "Under a minute to book",
+    "Pick any open date & time",
+    "No account needed",
 ];
 
-// Reveal-on-scroll
 onMounted(() => {
     const observer = new IntersectionObserver(
         (entries) => {
@@ -87,9 +70,7 @@ onMounted(() => {
     document.querySelectorAll(".reveal").forEach((el) => observer.observe(el));
 });
 
-const flashSuccess = () => {
-    return page.props.flash?.success ?? null;
-};
+const flashSuccess = () => page.props.flash?.success ?? null;
 
 onMounted(() => {
     if (flashSuccess()) {
@@ -112,13 +93,13 @@ watch(
 </script>
 
 <template>
-    <div class="overflow-x-hidden bg-base-100 text-base-content">
+    <div class="min-h-screen" style="background-color: #ffffff; color: #4a2b2b">
         <!-- SUCCESS ALERT -->
         <Transition
-            enter-active-class="transition duration-300 ease-out"
-            enter-from-class="opacity-0 -translate-y-2"
+            enter-active-class="transition duration-200 ease-out"
+            enter-from-class="opacity-0 -translate-y-1"
             enter-to-class="opacity-100 translate-y-0"
-            leave-active-class="transition duration-200 ease-in"
+            leave-active-class="transition duration-150 ease-in"
             leave-from-class="opacity-100"
             leave-to-class="opacity-0"
         >
@@ -127,14 +108,20 @@ watch(
                 class="fixed top-20 left-1/2 -translate-x-1/2 z-60 w-[calc(100%-2rem)] max-w-md"
             >
                 <div
-                    class="alert alert-success rounded-2xl shadow-xl border border-success/30 flex items-start gap-3"
+                    class="alert rounded-lg shadow-lg border flex items-start gap-3"
+                    style="
+                        background-color: #ffffff;
+                        border-color: #f4d9dd;
+                        color: #7a2f3d;
+                    "
                     role="alert"
                 >
                     <i
-                        class="hgi hgi-stroke hgi-rounded hgi-checkmark-circle-02 text-2xl shrink-0"
+                        class="hgi hgi-stroke hgi-rounded hgi-checkmark-circle-02 text-xl shrink-0"
+                        style="color: #c9a44c"
                     ></i>
                     <div class="flex-1 min-w-0">
-                        <p class="font-semibold leading-tight">
+                        <p class="font-semibold leading-tight text-sm">
                             Account created successfully
                         </p>
                         <p class="text-xs mt-0.5 opacity-80 wrap-break-word">
@@ -153,457 +140,368 @@ watch(
             </div>
         </Transition>
 
-        <!-- ===================== HERO SECTION ===================== -->
-        <section
-            class="relative min-h-[92vh] flex items-center overflow-hidden scroll-mt-20"
-        >
-            <!-- Decorative background blobs -->
-            <div
-                class="absolute -top-24 -left-24 w-96 h-96 rounded-full bg-primary/10 blur-3xl"
-            ></div>
-            <div
-                class="absolute -bottom-32 -right-24 w-md h-112 rounded-full bg-secondary/10 blur-3xl"
-            ></div>
-
-            <div
-                class="relative container mx-auto px-6 lg:px-10 py-24 grid grid-cols-1 lg:grid-cols-2 gap-14 lg:gap-20 items-center"
-            >
-                <!-- Copy -->
-                <div class="space-y-7 reveal">
-                    <span
-                        class="inline-flex items-center gap-2 badge badge-primary badge-lg badge-outline font-medium tracking-wide uppercase text-xs"
-                    >
-                        <i class="hgi hgi-stroke hgi-rounded hgi-sparkles"></i>
-                        Welcome to MI Bella Vida
-                    </span>
-
-                    <h1
-                        class="text-4xl sm:text-5xl lg:text-6xl xl:text-7xl font-extrabold leading-[1.05] tracking-tight"
-                    >
-                        Where Beauty
-                        <span
-                            class="block bg-linear-to-r from-primary via-secondary to-primary bg-clip-text text-transparent"
-                        >
-                            Meets Elegance
-                        </span>
-                    </h1>
-
-                    <p
-                        class="text-base sm:text-lg text-base-content/70 max-w-xl leading-relaxed"
-                    >
-                        Experience premium salon services tailored to you. From
-                        hair and makeup to nails and spa, we bring out your
-                        natural glow in a calm, luxurious space.
-                    </p>
-
-                    <!-- Responsive CTAs -->
-                    <div
-                        class="flex flex-col sm:flex-row sm:flex-wrap gap-3 sm:gap-4"
-                    >
-                        <Link
-                            :href="route('appointment.web.index')"
-                            class="btn btn-primary btn-lg rounded-full shadow-lg shadow-primary/25 hover:shadow-primary/40 transition-all w-full sm:w-auto"
-                        >
-                            <i
-                                class="hgi hgi-stroke hgi-rounded hgi-calendar-03"
-                            ></i>
-                            Book Appointment
-                        </Link>
-                        <a
-                            href="#services"
-                            class="btn btn-outline btn-lg rounded-full w-full sm:w-auto"
-                        >
-                            View Services
-                        </a>
-                    </div>
-
-                    <!-- Trust indicators -->
-                    <div
-                        class="flex flex-wrap items-center gap-x-6 gap-y-3 pt-4 text-sm text-base-content/60"
-                    >
-                        <div class="flex items-center gap-2">
-                            <i
-                                class="hgi hgi-stroke hgi-rounded hgi-checkmark-circle-02 text-primary"
-                            ></i>
-                            Certified Experts
-                        </div>
-                        <div class="flex items-center gap-2">
-                            <i
-                                class="hgi hgi-stroke hgi-rounded hgi-checkmark-circle-02 text-primary"
-                            ></i>
-                            Premium Products
-                        </div>
-                        <div class="flex items-center gap-2">
-                            <i
-                                class="hgi hgi-stroke hgi-rounded hgi-checkmark-circle-02 text-primary"
-                            ></i>
-                            Relaxing Ambience
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Hero Image Placeholder -->
-                <div class="relative reveal">
-                    <div
-                        class="absolute -inset-4 rounded-[2.5rem] bg-linear-to-br from-primary/20 via-secondary/10 to-transparent blur-2xl"
-                    ></div>
-                    <div
-                        class="relative aspect-4/5 w-full max-w-md mx-auto rounded-[2.5rem] bg-base-200 border-2 border-dashed border-primary/30 flex items-center justify-center shadow-2xl"
-                    >
-                        <div class="text-center opacity-50">
-                            <i
-                                class="hgi hgi-stroke hgi-rounded hgi-image-01 text-6xl"
-                            ></i>
-                            <p class="mt-2 text-sm font-medium">
-                                Hero Image Placeholder
-                            </p>
-                        </div>
-                    </div>
-
-                    <!-- Floating badge -->
-                    <div
-                        class="absolute -bottom-4 left-1/2 -translate-x-1/2 sm:left-auto sm:translate-x-0 bg-base-100 shadow-xl rounded-2xl px-4 py-3 flex items-center gap-3 border border-base-300"
-                    >
-                        <div class="rounded-full bg-primary/10 p-2">
-                            <i
-                                class="hgi hgi-stroke hgi-rounded hgi-star text-primary text-xl"
-                            ></i>
-                        </div>
-                        <div>
-                            <p class="font-bold leading-none">4.9 / 5</p>
-                            <p class="text-xs text-base-content/60 mt-1">
-                                Client Rating
-                            </p>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        <!-- ===================== BOOK APPOINTMENT CTA ===================== -->
-        <section
-            id="book"
-            class="relative py-20 sm:py-24 bg-base-200/60 scroll-mt-24"
-        >
+        <!-- ===================== HERO ===================== -->
+        <section class="relative scroll-mt-20">
             <div class="container mx-auto px-6 lg:px-10">
                 <div
-                    class="text-center max-w-2xl mx-auto mb-12 sm:mb-14 reveal"
+                    class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-center py-16 sm:py-24 lg:py-32"
                 >
-                    <span
-                        class="badge badge-primary badge-outline badge-sm uppercase tracking-widest mb-4"
-                        >Reservations</span
-                    >
-                    <h2
-                        class="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight"
-                    >
-                        Book an Appointment
-                    </h2>
-                    <p class="mt-4 text-base-content/70">
-                        Reserve your spot and let our experts take care of the
-                        rest. We'll confirm within a few hours.
-                    </p>
-                </div>
-
-                <!-- CTA Card -->
-                <div class="relative max-w-5xl mx-auto reveal">
-                    <!-- Glow -->
-                    <div
-                        class="absolute -inset-4 rounded-[2.5rem] bg-linear-to-br from-primary/20 via-secondary/10 to-transparent blur-2xl"
-                    ></div>
-
-                    <div
-                        class="relative card bg-base-100 rounded-4xl border border-base-300/60 shadow-2xl shadow-base-300/40 overflow-hidden"
-                    >
-                        <div
-                            class="grid grid-cols-1 lg:grid-cols-2 items-center"
+                    <!-- Copy -->
+                    <div class="lg:col-span-7 reveal">
+                        <p
+                            class="text-xs uppercase tracking-[0.2em] font-medium mb-6"
+                            style="color: #a68888"
                         >
-                            <!-- Left: Copy + CTAs -->
-                            <div class="p-6 sm:p-10 lg:p-12 space-y-6">
-                                <span
-                                    class="inline-flex items-center gap-2 badge badge-primary badge-lg badge-outline font-medium tracking-wide uppercase text-xs"
-                                >
-                                    <i
-                                        class="hgi hgi-stroke hgi-rounded hgi-calendar-03"
-                                    ></i>
-                                    Let's get you booked
-                                </span>
+                            MI Bella Vida · Beauty Salon &amp; Spa
+                        </p>
 
-                                <h3
-                                    class="text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight leading-tight"
-                                >
-                                    Your glow-up
-                                    <span
-                                        class="block bg-linear-to-r from-primary via-secondary to-primary bg-clip-text text-transparent"
-                                    >
-                                        starts with one click
-                                    </span>
-                                </h3>
-
-                                <p class="text-base-content/70 leading-relaxed">
-                                    Browse our full menu of hair, nail, spa,
-                                    facial, and waxing services. Pick a service,
-                                    choose a date and time, and we'll take care
-                                    of the rest.
-                                </p>
-
-                                <!-- Perks -->
-                                <ul
-                                    class="grid grid-cols-1 sm:grid-cols-3 gap-3"
-                                >
-                                    <li
-                                        v-for="perk in perks"
-                                        :key="perk.label"
-                                        class="flex items-center gap-2 rounded-xl bg-base-200/70 border border-base-300/60 px-3 py-2 text-sm"
-                                    >
-                                        <i
-                                            :class="perk.icon"
-                                            class="text-primary text-lg shrink-0"
-                                        ></i>
-                                        <span
-                                            class="font-medium leading-tight"
-                                            >{{ perk.label }}</span
-                                        >
-                                    </li>
-                                </ul>
-
-                                <!-- CTA buttons -->
-                                <div
-                                    class="flex flex-col sm:flex-row gap-3 pt-2"
-                                >
-                                    <Link
-                                        :href="route('appointment.web.index')"
-                                        class="btn btn-primary btn-lg rounded-full shadow-lg shadow-primary/25 hover:shadow-primary/40 transition-all w-full sm:w-auto"
-                                    >
-                                        <i
-                                            class="hgi hgi-stroke hgi-rounded hgi-calendar-check-01"
-                                        ></i>
-                                        Start Booking
-                                    </Link>
-                                    <a
-                                        href="#services"
-                                        class="btn btn-ghost btn-lg rounded-full border border-base-300 w-full sm:w-auto"
-                                    >
-                                        Browse Services
-                                    </a>
-                                </div>
-                            </div>
-
-                            <!-- Right: Image placeholder -->
-                            <div
-                                class="relative order-first lg:order-last p-6 sm:p-10 lg:p-12 lg:pl-0"
-                            >
-                                <div
-                                    class="relative aspect-square w-full max-w-sm mx-auto rounded-4xl bg-base-200 border-2 border-dashed border-primary/30 flex items-center justify-center"
-                                >
-                                    <div class="text-center opacity-50">
-                                        <i
-                                            class="hgi hgi-stroke hgi-rounded hgi-image-01 text-6xl"
-                                        ></i>
-                                        <p class="mt-2 text-sm font-medium">
-                                            Appointment Image Placeholder
-                                        </p>
-                                    </div>
-                                </div>
-
-                                <!-- Floating time badge -->
-                                <div
-                                    class="absolute top-6 right-6 lg:right-10 bg-base-100 shadow-xl rounded-2xl px-4 py-3 flex items-center gap-3 border border-base-300"
-                                >
-                                    <div class="rounded-full bg-primary/10 p-2">
-                                        <i
-                                            class="hgi hgi-stroke hgi-rounded hgi-clock-01 text-primary text-xl"
-                                        ></i>
-                                    </div>
-                                    <div>
-                                        <p class="font-bold leading-none">
-                                            Open today
-                                        </p>
-                                        <p
-                                            class="text-xs text-base-content/60 mt-1"
-                                        >
-                                            Until 7:00 PM
-                                        </p>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        <!-- ===================== SERVICES SECTION ===================== -->
-        <section id="services" class="py-20 sm:py-24 bg-base-100 scroll-mt-24">
-            <div class="container mx-auto px-6 lg:px-10">
-                <div
-                    class="text-center max-w-2xl mx-auto mb-12 sm:mb-14 reveal"
-                >
-                    <span
-                        class="badge badge-primary badge-outline badge-sm uppercase tracking-widest mb-4"
-                        >What We Offer</span
-                    >
-                    <h2
-                        class="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight"
-                    >
-                        Our Signature Services
-                    </h2>
-                    <p class="mt-4 text-base-content/70">
-                        A full range of beauty and wellness services under one
-                        roof, crafted to help you feel your best.
-                    </p>
-                </div>
-
-                <div
-                    class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6"
-                >
-                    <div
-                        v-for="service in services"
-                        :key="service.title"
-                        class="group relative card bg-base-100 border border-base-300/70 rounded-3xl shadow-sm hover:shadow-2xl hover:-translate-y-1 transition-all duration-300 overflow-hidden reveal"
-                    >
-                        <div
-                            class="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 bg-linear-to-br"
-                            :class="service.accent"
-                        ></div>
-
-                        <div
-                            class="relative card-body items-center text-center p-6 sm:p-8"
+                        <h1
+                            class="text-4xl sm:text-5xl lg:text-6xl xl:text-7xl font-bold leading-[1.05] tracking-tight"
                         >
-                            <div
-                                class="rounded-2xl bg-base-200 p-4 mb-3 group-hover:bg-primary group-hover:text-primary-content transition-colors duration-300"
-                            >
-                                <i :class="service.icon" class="text-3xl"></i>
-                            </div>
-                            <h3 class="card-title text-lg">
-                                {{ service.title }}
-                            </h3>
-                            <p
-                                class="text-sm text-base-content/60 leading-relaxed"
-                            >
-                                {{ service.description }}
-                            </p>
+                            Good hair, real skin,
+                            <br />
+                            and an hour to yourself.
+                        </h1>
+
+                        <p
+                            class="mt-6 text-base sm:text-lg max-w-xl leading-relaxed"
+                            style="color: #7a5c5c"
+                        >
+                            A small neighborhood salon for people who want to
+                            leave looking like themselves — just a better-rested
+                            version. No upsells, no pretense.
+                        </p>
+
+                        <div class="mt-8 flex flex-col sm:flex-row gap-3">
                             <Link
                                 :href="route('appointment.web.index')"
-                                class="mt-2 text-primary font-medium text-sm inline-flex items-center gap-1 sm:opacity-0 group-hover:opacity-100 transition-opacity"
+                                class="btn rounded-md px-6 h-12 normal-case text-sm font-medium border-0"
+                                style="
+                                    background-color: #c9a44c;
+                                    color: #ffffff;
+                                "
                             >
-                                Book now
+                                Book an appointment
                                 <i
-                                    class="hgi hgi-stroke hgi-rounded hgi-arrow-right-01"
+                                    class="hgi hgi-stroke hgi-rounded hgi-arrow-right-01 ml-1"
                                 ></i>
                             </Link>
+                            <a
+                                href="#services"
+                                class="btn rounded-md px-6 h-12 normal-case text-sm font-medium bg-transparent"
+                                style="
+                                    border: 1px solid #ead9dc;
+                                    color: #4a2b2b;
+                                "
+                            >
+                                What we do
+                            </a>
                         </div>
+
+                        <ul
+                            class="mt-8 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm"
+                            style="color: #a68888"
+                        >
+                            <li class="flex items-center gap-2">
+                                <i
+                                    class="hgi hgi-stroke hgi-rounded hgi-checkmark-circle-02"
+                                    style="color: #c9a44c"
+                                ></i>
+                                Certified stylists
+                            </li>
+                            <li class="flex items-center gap-2">
+                                <i
+                                    class="hgi hgi-stroke hgi-rounded hgi-checkmark-circle-02"
+                                    style="color: #c9a44c"
+                                ></i>
+                                Premium products only
+                            </li>
+                            <li class="flex items-center gap-2">
+                                <i
+                                    class="hgi hgi-stroke hgi-rounded hgi-checkmark-circle-02"
+                                    style="color: #c9a44c"
+                                ></i>
+                                Quiet, unhurried rooms
+                            </li>
+                        </ul>
+                    </div>
+
+                    <!-- Image placeholder -->
+                    <div class="lg:col-span-5 reveal">
+                        <img
+                            src="/public/assets/images/Pic05.jpg"
+                            alt="Salon Pic 05"
+                            class="aspect-4/5 w-full max-w-md mx-auto rounded-lg flex items-center justify-center"
+                        />
                     </div>
                 </div>
+            </div>
+        </section>
 
-                <!-- Services Image Placeholder -->
+        <!-- ===================== BOOKING BAR ===================== -->
+        <section
+            id="book"
+            class="scroll-mt-24"
+            style="background-color: #fdf0f3"
+        >
+            <div class="container mx-auto px-6 lg:px-10">
                 <div
-                    class="mt-12 sm:mt-16 aspect-16/6 w-full rounded-3xl bg-base-200 border-2 border-dashed border-primary/30 flex items-center justify-center reveal"
+                    class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 py-14 sm:py-16 items-center"
                 >
-                    <div class="text-center opacity-50">
-                        <i
-                            class="hgi hgi-stroke hgi-rounded hgi-image-01 text-5xl sm:text-6xl"
-                        ></i>
-                        <p class="mt-2 text-sm font-medium">
-                            Services Banner Image Placeholder
+                    <div class="lg:col-span-7 reveal">
+                        <p
+                            class="text-xs uppercase tracking-[0.2em] font-medium mb-3"
+                            style="color: #a06b76"
+                        >
+                            Reservations
+                        </p>
+                        <h2
+                            class="text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight leading-tight"
+                        >
+                            Ready when you are.
+                        </h2>
+                        <p
+                            class="mt-3 max-w-lg leading-relaxed"
+                            style="color: #7a5c5c"
+                        >
+                            Pick a service and a time that works. We'll confirm
+                            within a few hours — usually sooner.
+                        </p>
+
+                        <ul
+                            class="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-sm"
+                            style="color: #a68888"
+                        >
+                            <li
+                                v-for="perk in perks"
+                                :key="perk"
+                                class="flex items-center gap-2"
+                            >
+                                <i
+                                    class="hgi hgi-stroke hgi-rounded hgi-checkmark-circle-02"
+                                    style="color: #c9a44c"
+                                ></i>
+                                {{ perk }}
+                            </li>
+                        </ul>
+                    </div>
+
+                    <div class="lg:col-span-5 lg:text-right reveal">
+                        <Link
+                            :href="route('appointment.web.index')"
+                            class="btn rounded-md px-8 h-12 normal-case text-sm font-medium border-0"
+                            style="background-color: #c9a44c; color: #ffffff"
+                        >
+                            Start booking
+                            <i
+                                class="hgi hgi-stroke hgi-rounded hgi-arrow-right-01 ml-1"
+                            ></i>
+                        </Link>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===================== SERVICES ===================== -->
+        <section id="services" class="scroll-mt-24">
+            <div class="container mx-auto px-6 lg:px-10 py-16 sm:py-24">
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 mb-12">
+                    <div class="lg:col-span-5 reveal">
+                        <p
+                            class="text-xs uppercase tracking-[0.2em] font-medium mb-3"
+                            style="color: #a68888"
+                        >
+                            What we do
+                        </p>
+                        <h2
+                            class="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight leading-tight"
+                        >
+                            Four things done well.
+                        </h2>
+                    </div>
+                    <div class="lg:col-span-7 reveal">
+                        <p
+                            class="text-base sm:text-lg leading-relaxed lg:pt-3 max-w-2xl"
+                            style="color: #7a5c5c"
+                        >
+                            We keep the menu short on purpose — so the people
+                            behind the chair actually get good at what they do.
+                            Every service below is something we'd book for
+                            ourselves.
                         </p>
                     </div>
                 </div>
-            </div>
-        </section>
 
-        <!-- ===================== ABOUT SECTION ===================== -->
-        <section
-            id="about"
-            class="py-20 sm:py-24 bg-base-200/60 scroll-mt-24 relative overflow-hidden"
-        >
-            <!-- Decorative blob -->
-            <div
-                class="absolute top-1/2 -left-40 w-96 h-96 rounded-full bg-primary/10 blur-3xl -translate-y-1/2"
-            ></div>
-
-            <div
-                class="relative container mx-auto px-6 lg:px-10 grid grid-cols-1 lg:grid-cols-2 gap-12 lg:gap-20 items-center"
-            >
-                <!-- About Image Placeholder -->
-                <div class="relative order-2 lg:order-1 reveal">
+                <div
+                    class="grid grid-cols-1 md:grid-cols-2 border-t"
+                    style="border-color: #f0e6e0"
+                >
                     <div
-                        class="absolute -inset-4 rounded-[2.5rem] bg-linear-to-tr from-secondary/20 via-primary/10 to-transparent blur-2xl"
-                    ></div>
-                    <div
-                        class="relative aspect-square w-full max-w-md mx-auto rounded-[2.5rem] bg-base-100 border-2 border-dashed border-primary/30 flex items-center justify-center shadow-xl"
+                        v-for="(service, idx) in services"
+                        :key="service.title"
+                        class="group py-8 sm:py-10 border-b"
+                        style="border-color: #f0e6e0"
+                        :class="
+                            idx % 2 === 0
+                                ? 'md:pr-10 lg:pr-16 md:border-r'
+                                : 'md:pl-10 lg:pl-16'
+                        "
                     >
-                        <div class="text-center opacity-50">
-                            <i
-                                class="hgi hgi-stroke hgi-rounded hgi-image-01 text-6xl"
-                            ></i>
-                            <p class="mt-2 text-sm font-medium">
-                                About Image Placeholder
-                            </p>
+                        <div class="flex items-start gap-5 reveal">
+                            <span
+                                class="text-xs font-mono pt-1 shrink-0"
+                                style="color: #c9a44c"
+                            >
+                                {{ service.number }}
+                            </span>
+                            <div class="min-w-0">
+                                <h3
+                                    class="text-xl sm:text-2xl font-semibold tracking-tight"
+                                >
+                                    {{ service.title }}
+                                </h3>
+                                <p
+                                    class="mt-2 leading-relaxed"
+                                    style="color: #7a5c5c"
+                                >
+                                    {{ service.description }}
+                                </p>
+                                <Link
+                                    :href="route('appointment.web.index')"
+                                    class="mt-4 inline-flex items-center gap-1 text-sm font-medium underline underline-offset-4 transition-colors"
+                                    style="
+                                        color: #7a2f3d;
+                                        text-decoration-color: #ead9dc;
+                                    "
+                                >
+                                    Book this
+                                    <i
+                                        class="hgi hgi-stroke hgi-rounded hgi-arrow-right-01"
+                                    ></i>
+                                </Link>
+                            </div>
                         </div>
                     </div>
                 </div>
 
-                <div class="space-y-6 order-1 lg:order-2 reveal">
-                    <span
-                        class="badge badge-primary badge-outline badge-sm uppercase tracking-widest"
-                        >About Us</span
-                    >
-                    <h2
-                        class="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight"
-                    >
-                        More Than Just a Salon
-                    </h2>
-                    <p class="text-base-content/70 leading-relaxed">
-                        At MI Bella Vida, we believe beauty is a form of
-                        self-care. Our team of skilled professionals is
-                        dedicated to helping you look and feel your best in a
-                        warm, welcoming environment.
-                    </p>
-                    <p class="text-base-content/70 leading-relaxed">
-                        With years of experience and a passion for excellence,
-                        we use only premium products and the latest techniques
-                        to deliver results you'll love — every single visit.
-                    </p>
+                <!-- Wide image -->
+                <img
+                    src="/public/assets/images/Pic04.jpg"
+                    alt="Salon Pic"
+                    class="mt-14 aspect-16/6 w-full rounded-lg flex items-center justify-center reveal"
+                />
+            </div>
+        </section>
 
-                    <!-- Stats -->
-                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
+        <!-- ===================== ABOUT ===================== -->
+        <section
+            id="about"
+            class="scroll-mt-24"
+            style="background-color: #fdf0f3"
+        >
+            <div class="container mx-auto px-6 lg:px-10 py-16 sm:py-24">
+                <div
+                    class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-start"
+                >
+                    <!-- Left: image + stats -->
+                    <div class="lg:col-span-5 order-2 lg:order-1 reveal">
+                        <img
+                            src="/public/assets/images/Pic02.jpg"
+                            alt="Salon Pic"
+                            class="aspect-square w-full rounded-lg flex items-center justify-center"
+                        />
+
                         <div
-                            v-for="stat in stats"
-                            :key="stat.label"
-                            class="rounded-2xl bg-base-100 border border-base-300/70 p-4 text-center shadow-sm"
+                            class="mt-6 grid grid-cols-3 border-t"
+                            style="border-color: #f4d9dd"
                         >
-                            <p
-                                class="text-2xl font-extrabold text-primary leading-none"
+                            <div
+                                v-for="(stat, i) in stats"
+                                :key="stat.label"
+                                class="py-4 pr-4"
+                                :class="i !== 0 ? 'pl-4' : ''"
+                                :style="
+                                    i !== 0
+                                        ? 'border-left: 1px solid #f4d9dd;'
+                                        : ''
+                                "
                             >
-                                {{ stat.value }}
-                            </p>
-                            <p class="text-xs text-base-content/60 mt-2">
-                                {{ stat.label }}
-                            </p>
+                                <p
+                                    class="text-2xl sm:text-3xl font-bold tracking-tight"
+                                >
+                                    {{ stat.value
+                                    }}<span style="color: #c9a44c">{{
+                                        stat.suffix
+                                    }}</span>
+                                </p>
+                                <p
+                                    class="text-xs mt-1 leading-tight"
+                                    style="color: #a68888"
+                                >
+                                    {{ stat.label }}
+                                </p>
+                            </div>
                         </div>
                     </div>
 
-                    <!-- Opening Hours -->
-                    <div
-                        class="rounded-2xl bg-base-100 border border-base-300/70 p-5 sm:p-6 space-y-3 shadow-sm"
-                    >
-                        <h3
-                            class="font-semibold text-lg flex items-center gap-2"
+                    <!-- Right: copy -->
+                    <div class="lg:col-span-7 order-1 lg:order-2 reveal">
+                        <p
+                            class="text-xs uppercase tracking-[0.2em] font-medium mb-3"
+                            style="color: #a06b76"
                         >
-                            <i
-                                class="hgi hgi-stroke hgi-rounded hgi-clock-01 text-primary"
-                            ></i>
-                            Opening Hours
-                        </h3>
+                            About the salon
+                        </p>
+                        <h2
+                            class="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight leading-tight"
+                        >
+                            A small team that
+                            <br />
+                            takes its time.
+                        </h2>
+
                         <div
-                            v-for="h in hours"
-                            :key="h.day"
-                            class="flex justify-between text-sm border-b border-base-200 last:border-0 pb-2 last:pb-0"
+                            class="mt-6 space-y-4 leading-relaxed"
+                            style="color: #7a5c5c"
                         >
-                            <span class="text-base-content/70">{{
-                                h.day
-                            }}</span>
-                            <span class="font-medium">{{ h.time }}</span>
+                            <p>
+                                MI Bella Vida opened with one idea: beauty work
+                                should feel like care, not a transaction. Every
+                                appointment starts with a conversation — not a
+                                script — and ends when we're both happy with the
+                                result.
+                            </p>
+                            <p>
+                                We keep the chairs limited, the products
+                                professional-grade, and the day unhurried. The
+                                result is a room that feels like a good friend's
+                                apartment — but with better lighting.
+                            </p>
+                        </div>
+
+                        <!-- Opening hours -->
+                        <div class="mt-10">
+                            <h3
+                                class="text-xs uppercase tracking-[0.2em] font-medium mb-4"
+                                style="color: #a68888"
+                            >
+                                Opening hours
+                            </h3>
+                            <div class="border-t" style="border-color: #f4d9dd">
+                                <div
+                                    v-for="h in hours"
+                                    :key="h.day"
+                                    class="flex items-center justify-between border-b py-3 text-sm"
+                                    style="border-color: #f4d9dd"
+                                >
+                                    <span style="color: #a68888">{{
+                                        h.day
+                                    }}</span>
+                                    <span class="font-medium">{{
+                                        h.time
+                                    }}</span>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -613,26 +511,23 @@ watch(
 </template>
 
 <style scoped>
-/* Reveal on scroll */
 .reveal {
     opacity: 0;
-    transform: translateY(24px);
+    transform: translateY(16px);
     transition:
-        opacity 0.7s ease,
-        transform 0.7s ease;
+        opacity 0.6s ease,
+        transform 0.6s ease;
 }
 .reveal.is-visible {
     opacity: 1;
     transform: translateY(0);
 }
 
-/* Smooth scrolling + offset for fixed navbar */
 html {
     scroll-behavior: smooth;
     scroll-padding-top: 5rem;
 }
 
-/* Respect reduced motion */
 @media (prefers-reduced-motion: reduce) {
     .reveal {
         opacity: 1;

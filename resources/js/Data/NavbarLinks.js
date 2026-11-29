@@ -11,15 +11,5 @@ export const NavbarLinks = {
             link: "/mi-bella-la-vida/book-appointment",
             icon: "hgi hgi-stroke hgi-rounded hgi-calendar-03",
         },
-        {
-            label: "Services",
-            link: "",
-            icon: "hgi hgi-stroke hgi-rounded hgi-shopping-bag-01",
-        },
-        {
-            label: "About",
-            link: "",
-            icon: "hgi hgi-stroke hgi-rounded hgi-info",
-        },
     ],
 };

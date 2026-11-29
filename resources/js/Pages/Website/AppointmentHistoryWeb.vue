@@ -13,9 +13,6 @@ const props = defineProps({
     statusOptions: { type: Array, default: () => [] },
 });
 
-/* ------------------------------------------------------------------ */
-/* Local filter state (mirrors props.filters, used for instant UI)    */
-/* ------------------------------------------------------------------ */
 const localSearch = ref(props.filters.q ?? "");
 const localFrom = ref(props.filters.from ?? "");
 const localTo = ref(props.filters.to ?? "");
@@ -31,9 +28,6 @@ const statusChips = computed(() => [
     })),
 ]);
 
-/* ------------------------------------------------------------------ */
-/* Apply filters via Inertia visit                                    */
-/* ------------------------------------------------------------------ */
 const applyFilters = (overrides = {}) => {
     const query = {
         status: overrides.status ?? activeStatus.value,
@@ -49,13 +43,8 @@ const applyFilters = (overrides = {}) => {
     });
 };
 
-const selectStatus = (key) => {
-    applyFilters({ status: key });
-};
-
-const applyDateFilters = () => {
-    applyFilters();
-};
+const selectStatus = (key) => applyFilters({ status: key });
+const applyDateFilters = () => applyFilters();
 
 const resetFilters = () => {
     localSearch.value = "";
@@ -69,18 +58,12 @@ const resetFilters = () => {
     );
 };
 
-/* Debounced search */
 let searchTimer = null;
 watch(localSearch, (val) => {
     clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => {
-        applyFilters({ q: val });
-    }, 350);
+    searchTimer = setTimeout(() => applyFilters({ q: val }), 350);
 });
 
-/* ------------------------------------------------------------------ */
-/* Helpers                                                            */
-/* ------------------------------------------------------------------ */
 const formatPrice = (v) =>
     new Intl.NumberFormat("en-PH", {
         style: "currency",
@@ -99,16 +82,15 @@ const formatDate = (iso) => {
     });
 };
 
-const badgeClass = (color) => {
-    // Map BookingStatusEnum::color() to DaisyUI badge classes
-    return (
-        {
-            warning: "badge-warning",
-            info: "badge-info",
-            success: "badge-success",
-            error: "badge-error",
-        }[color] ?? "badge-neutral"
-    );
+/* Map statuses to palette-safe chips */
+const badgeStyle = (color) => {
+    const map = {
+        warning: { bg: "#fdf0f3", fg: "#a06b76", bd: "#f4d9dd" },
+        info: { bg: "#fdf0f3", fg: "#7a2f3d", bd: "#f4d9dd" },
+        success: { bg: "#fdf0f3", fg: "#7a2f3d", bd: "#f4d9dd" },
+        error: { bg: "#ffffff", fg: "#a68888", bd: "#ead9dc" },
+    };
+    return map[color] ?? map.info;
 };
 
 const isPast = (iso) => {
@@ -123,40 +105,32 @@ const isEmpty = computed(() => (props.bookings.data ?? []).length === 0);
 <template>
     <Head title="My Appointments" />
 
-    <div class="overflow-x-hidden bg-base-100 text-base-content">
-        <!-- ===================== HERO ===================== -->
-        <section class="relative pt-16 pb-10 sm:pt-24 sm:pb-14 overflow-hidden">
-            <div
-                class="absolute -top-32 -left-32 w-96 h-96 rounded-full bg-primary/10 blur-3xl"
-            ></div>
-            <div
-                class="absolute -bottom-32 -right-32 w-md h-112 rounded-full bg-secondary/10 blur-3xl"
-            ></div>
-
-            <div class="relative container mx-auto px-4 sm:px-6 lg:px-10">
+    <div
+        class="overflow-x-hidden"
+        style="background-color: #ffffff; color: #4a2b2b"
+    >
+        <!-- HERO -->
+        <section class="pt-16 pb-10 sm:pt-24 sm:pb-14">
+            <div class="container mx-auto px-4 sm:px-6 lg:px-10">
                 <div
                     class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4"
                 >
                     <div>
-                        <span
-                            class="inline-flex items-center gap-2 badge badge-primary badge-outline badge-lg uppercase tracking-widest text-xs mb-4"
+                        <p
+                            class="text-xs uppercase tracking-[0.2em] font-medium mb-3"
+                            style="color: #a68888"
                         >
-                            <i
-                                class="hgi hgi-stroke hgi-rounded hgi-calendar-03"
-                            ></i>
-                            My Appointments
-                        </span>
+                            My appointments
+                        </p>
                         <h1
-                            class="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight leading-tight"
+                            class="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight leading-tight"
                         >
-                            Your Booking
-                            <span
-                                class="block bg-linear-to-r from-primary via-secondary to-primary bg-clip-text text-transparent"
-                            >
-                                History
-                            </span>
+                            Your booking history.
                         </h1>
-                        <p class="mt-3 text-base-content/70 max-w-xl">
+                        <p
+                            class="mt-3 max-w-xl leading-relaxed"
+                            style="color: #7a5c5c"
+                        >
                             Track the status of every appointment you've booked
                             with us.
                         </p>
@@ -164,68 +138,71 @@ const isEmpty = computed(() => (props.bookings.data ?? []).length === 0);
 
                     <Link
                         :href="route('appointment.web.index')"
-                        class="btn btn-primary rounded-full shadow-lg shadow-primary/25 self-start sm:self-auto"
+                        class="btn rounded-md px-6 h-11 normal-case text-sm font-medium border-0 self-start sm:self-auto"
+                        style="background-color: #c9a44c; color: #ffffff"
                     >
+                        New booking
                         <i
-                            class="hgi hgi-stroke hgi-rounded hgi-calendar-add-01"
+                            class="hgi hgi-stroke hgi-rounded hgi-arrow-right-01 ml-1"
                         ></i>
-                        New Booking
                     </Link>
                 </div>
 
                 <!-- Summary tiles -->
                 <div class="mt-8 grid grid-cols-2 sm:grid-cols-4 gap-3">
                     <div
-                        class="rounded-2xl bg-base-100 border border-base-300/60 p-4 shadow-sm"
+                        class="rounded-lg border p-4"
+                        style="border-color: #f0e6e0"
                     >
                         <p
-                            class="text-xs uppercase tracking-widest opacity-60 font-medium"
+                            class="text-xs uppercase tracking-wider font-medium"
+                            style="color: #a68888"
                         >
                             Total
                         </p>
-                        <p class="text-2xl font-extrabold mt-1">
+                        <p class="text-2xl font-bold mt-1">
                             {{ stats.total }}
                         </p>
                     </div>
                     <div
-                        class="rounded-2xl bg-warning/10 border border-warning/30 p-4"
+                        class="rounded-lg border p-4"
+                        style="background-color: #fdf0f3; border-color: #f4d9dd"
                     >
                         <p
-                            class="text-xs uppercase tracking-widest opacity-70 font-medium"
+                            class="text-xs uppercase tracking-wider font-medium"
+                            style="color: #a06b76"
                         >
                             Pending
                         </p>
-                        <p
-                            class="text-2xl font-extrabold text-warning-content mt-1"
-                        >
+                        <p class="text-2xl font-bold mt-1">
                             {{ stats.pending }}
                         </p>
                     </div>
                     <div
-                        class="rounded-2xl bg-info/10 border border-info/30 p-4"
+                        class="rounded-lg border p-4"
+                        style="background-color: #fdf0f3; border-color: #f4d9dd"
                     >
                         <p
-                            class="text-xs uppercase tracking-widest opacity-70 font-medium"
+                            class="text-xs uppercase tracking-wider font-medium"
+                            style="color: #a06b76"
                         >
                             Confirmed
                         </p>
-                        <p
-                            class="text-2xl font-extrabold text-info-content mt-1"
-                        >
+                        <p class="text-2xl font-bold mt-1">
                             {{ stats.confirmed }}
                         </p>
                     </div>
                     <div
-                        class="rounded-2xl bg-success/10 border border-success/30 p-4"
+                        class="rounded-lg border p-4"
+                        style="border-color: #f0e6e0"
                     >
                         <p
-                            class="text-xs uppercase tracking-widest opacity-70 font-medium"
+                            class="text-xs uppercase tracking-wider font-medium"
+                            style="color: #a68888"
                         >
                             Completed
                         </p>
-                        <p
-                            class="text-2xl font-extrabold text-success-content mt-1"
-                        >
+                        <p class="text-2xl font-bold mt-1">
                             {{ stats.completed }}
                         </p>
                     </div>
@@ -233,7 +210,7 @@ const isEmpty = computed(() => (props.bookings.data ?? []).length === 0);
             </div>
         </section>
 
-        <!-- ===================== FILTERS ===================== -->
+        <!-- FILTERS -->
         <section class="pb-6">
             <div class="container mx-auto px-4 sm:px-6 lg:px-10 space-y-4">
                 <!-- Status chips -->
@@ -242,21 +219,21 @@ const isEmpty = computed(() => (props.bookings.data ?? []).length === 0);
                         v-for="chip in statusChips"
                         :key="chip.key"
                         type="button"
-                        class="btn btn-sm rounded-full normal-case"
-                        :class="
+                        class="btn btn-sm rounded-md normal-case text-xs font-medium"
+                        :style="
                             activeStatus === chip.key
-                                ? 'btn-primary'
-                                : 'btn-ghost border border-base-300'
+                                ? 'background-color: #c9a44c; color: #ffffff; border: none;'
+                                : 'background-color: #ffffff; color: #4a2b2b; border: 1px solid #ead9dc;'
                         "
                         @click="selectStatus(chip.key)"
                     >
                         {{ chip.label }}
                         <span
-                            class="badge badge-sm rounded-full ml-1"
-                            :class="
+                            class="badge badge-sm rounded-md ml-1 border-0"
+                            :style="
                                 activeStatus === chip.key
-                                    ? 'badge-neutral bg-primary-content/20 text-primary-content border-0'
-                                    : 'badge-ghost'
+                                    ? 'background-color: rgba(255,255,255,0.2); color: #ffffff;'
+                                    : 'background-color: #fdf0f3; color: #a06b76;'
                             "
                         >
                             {{ chip.count }}
@@ -264,22 +241,21 @@ const isEmpty = computed(() => (props.bookings.data ?? []).length === 0);
                     </button>
                 </div>
 
-                <!-- Search + date range -->
-                <div
-                    class="card bg-base-100 border border-base-300/60 rounded-2xl shadow-sm"
-                >
-                    <div class="card-body p-4 sm:p-5 gap-3">
+                <!-- Search + dates -->
+                <div class="rounded-lg border" style="border-color: #f0e6e0">
+                    <div class="p-4 sm:p-5">
                         <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
-                            <!-- Search -->
                             <div class="md:col-span-5">
                                 <label
-                                    class="text-xs uppercase tracking-widest opacity-60 font-medium"
+                                    class="text-xs uppercase tracking-wider font-medium"
+                                    style="color: #a68888"
                                 >
                                     Search
                                 </label>
                                 <div class="relative mt-1">
                                     <span
-                                        class="absolute inset-y-0 left-0 flex items-center pl-3 text-base-content/50 z-1"
+                                        class="absolute inset-y-0 left-0 flex items-center pl-3"
+                                        style="color: #a68888"
                                     >
                                         <i
                                             class="hgi hgi-stroke hgi-rounded hgi-search-01 text-lg"
@@ -289,46 +265,48 @@ const isEmpty = computed(() => (props.bookings.data ?? []).length === 0);
                                         v-model="localSearch"
                                         type="text"
                                         placeholder="Reference no. or service name"
-                                        class="input input-bordered w-full rounded-xl pl-10 focus:input-primary"
+                                        class="input input-bordered w-full rounded-md pl-10"
+                                        style="border-color: #ead9dc"
                                     />
                                 </div>
                             </div>
 
-                            <!-- From -->
                             <div class="md:col-span-3">
                                 <label
-                                    class="text-xs uppercase tracking-widest opacity-60 font-medium"
+                                    class="text-xs uppercase tracking-wider font-medium"
+                                    style="color: #a68888"
                                 >
                                     From
                                 </label>
                                 <input
                                     v-model="localFrom"
                                     type="date"
-                                    class="input input-bordered w-full rounded-xl mt-1 focus:input-primary"
+                                    class="input input-bordered w-full rounded-md mt-1"
+                                    style="border-color: #ead9dc"
                                     @change="applyDateFilters"
                                 />
                             </div>
 
-                            <!-- To -->
                             <div class="md:col-span-3">
                                 <label
-                                    class="text-xs uppercase tracking-widest opacity-60 font-medium"
+                                    class="text-xs uppercase tracking-wider font-medium"
+                                    style="color: #a68888"
                                 >
                                     To
                                 </label>
                                 <input
                                     v-model="localTo"
                                     type="date"
-                                    class="input input-bordered w-full rounded-xl mt-1 focus:input-primary"
+                                    class="input input-bordered w-full rounded-md mt-1"
+                                    style="border-color: #ead9dc"
                                     @change="applyDateFilters"
                                 />
                             </div>
 
-                            <!-- Reset -->
                             <div class="md:col-span-1 flex items-end">
                                 <button
                                     type="button"
-                                    class="btn btn-ghost btn-square rounded-xl w-full md:w-auto"
+                                    class="btn btn-ghost btn-square rounded-md w-full md:w-auto"
                                     title="Reset filters"
                                     @click="resetFilters"
                                 >
@@ -343,35 +321,40 @@ const isEmpty = computed(() => (props.bookings.data ?? []).length === 0);
             </div>
         </section>
 
-        <!-- ===================== BOOKINGS LIST ===================== -->
+        <!-- LIST -->
         <section class="pb-20">
             <div class="container mx-auto px-4 sm:px-6 lg:px-10">
                 <!-- Empty state -->
                 <div
                     v-if="isEmpty"
-                    class="card bg-base-100 border border-dashed border-base-300 rounded-3xl"
+                    class="rounded-lg border border-dashed"
+                    style="border-color: #ead9dc"
                 >
-                    <div class="card-body items-center text-center py-16">
-                        <div class="rounded-full bg-primary/10 p-4 mb-3">
+                    <div
+                        class="flex flex-col items-center text-center py-16 px-4"
+                    >
+                        <div
+                            class="rounded-full p-4 mb-3"
+                            style="background-color: #fdf0f3"
+                        >
                             <i
-                                class="hgi hgi-stroke hgi-rounded hgi-calendar-x text-4xl text-primary"
+                                class="hgi hgi-stroke hgi-rounded hgi-calendar-x text-4xl"
+                                style="color: #a06b76"
                             ></i>
                         </div>
                         <h3 class="font-semibold text-lg">
                             No appointments found
                         </h3>
-                        <p class="text-sm text-base-content/60 max-w-sm mt-1">
+                        <p class="text-sm max-w-sm mt-1" style="color: #a68888">
                             Try adjusting the filters, or book your first
                             appointment — it only takes a minute.
                         </p>
                         <Link
                             :href="route('appointment.web.index')"
-                            class="btn btn-primary rounded-full mt-4"
+                            class="btn rounded-md px-6 h-10 normal-case text-sm font-medium border-0 mt-4"
+                            style="background-color: #c9a44c; color: #ffffff"
                         >
-                            <i
-                                class="hgi hgi-stroke hgi-rounded hgi-calendar-add-01"
-                            ></i>
-                            Book Appointment
+                            Book appointment
                         </Link>
                     </div>
                 </div>
@@ -384,14 +367,16 @@ const isEmpty = computed(() => (props.bookings.data ?? []).length === 0);
                     <div
                         v-for="booking in bookings.data"
                         :key="booking.id"
-                        class="card bg-base-100 border border-base-300/60 rounded-2xl shadow-sm hover:shadow-lg transition-all"
+                        class="rounded-lg border"
+                        style="border-color: #f0e6e0; background-color: #ffffff"
                     >
-                        <div class="card-body p-5 gap-3">
-                            <!-- Header: reference + status -->
+                        <div class="p-5 space-y-3">
+                            <!-- Header -->
                             <div class="flex items-start justify-between gap-2">
                                 <div class="min-w-0">
                                     <p
-                                        class="text-xs uppercase tracking-widest opacity-60 font-medium"
+                                        class="text-xs uppercase tracking-wider font-medium"
+                                        style="color: #a68888"
                                     >
                                         {{ booking.reference_no }}
                                     </p>
@@ -400,77 +385,71 @@ const isEmpty = computed(() => (props.bookings.data ?? []).length === 0);
                                     >
                                         {{ booking.service_name }}
                                     </h3>
-                                    <p class="text-xs opacity-60 mt-0.5">
+                                    <p
+                                        class="text-xs mt-0.5"
+                                        style="color: #a68888"
+                                    >
                                         {{ booking.service_category }}
                                     </p>
                                 </div>
                                 <span
-                                    class="badge rounded-full font-medium shrink-0"
-                                    :class="badgeClass(booking.status_color)"
+                                    class="rounded-md text-xs font-medium px-2.5 py-1 shrink-0 border"
+                                    :style="{
+                                        backgroundColor: badgeStyle(
+                                            booking.status_color,
+                                        ).bg,
+                                        color: badgeStyle(booking.status_color)
+                                            .fg,
+                                        borderColor: badgeStyle(
+                                            booking.status_color,
+                                        ).bd,
+                                    }"
                                 >
                                     {{ booking.status_label }}
                                 </span>
                             </div>
 
-                            <!-- Date / time / duration -->
+                            <!-- Date/time -->
                             <div
-                                class="grid grid-cols-2 gap-2 pt-2 border-t border-base-200"
+                                class="grid grid-cols-2 gap-3 pt-3 border-t"
+                                style="border-color: #f0e6e0"
                             >
-                                <div class="flex items-center gap-2 text-sm">
-                                    <div
-                                        class="rounded-lg bg-primary/10 p-1.5 shrink-0"
-                                    >
-                                        <i
-                                            class="hgi hgi-stroke hgi-rounded hgi-calendar-03 text-primary"
-                                        ></i>
-                                    </div>
-                                    <div class="min-w-0">
-                                        <p class="text-xs opacity-60">Date</p>
-                                        <p class="font-medium truncate">
-                                            {{
-                                                formatDate(booking.booking_date)
-                                            }}
-                                        </p>
-                                    </div>
+                                <div>
+                                    <p class="text-xs" style="color: #a68888">
+                                        Date
+                                    </p>
+                                    <p class="font-medium text-sm mt-0.5">
+                                        {{ formatDate(booking.booking_date) }}
+                                    </p>
                                 </div>
-                                <div class="flex items-center gap-2 text-sm">
-                                    <div
-                                        class="rounded-lg bg-primary/10 p-1.5 shrink-0"
-                                    >
-                                        <i
-                                            class="hgi hgi-stroke hgi-rounded hgi-clock-01 text-primary"
-                                        ></i>
-                                    </div>
-                                    <div class="min-w-0">
-                                        <p class="text-xs opacity-60">Time</p>
-                                        <p class="font-medium truncate">
-                                            {{ booking.time_slot }}
-                                        </p>
-                                    </div>
+                                <div>
+                                    <p class="text-xs" style="color: #a68888">
+                                        Time
+                                    </p>
+                                    <p class="font-medium text-sm mt-0.5">
+                                        {{ booking.time_slot }}
+                                    </p>
                                 </div>
                             </div>
 
-                            <!-- Price + duration -->
+                            <!-- Price / duration -->
                             <div
-                                class="flex items-center justify-between pt-2 border-t border-base-200"
+                                class="flex items-center justify-between pt-3 border-t"
+                                style="border-color: #f0e6e0"
                             >
-                                <span class="font-bold text-primary">
+                                <span class="font-semibold text-sm">
                                     {{ formatPrice(booking.service_price) }}
                                 </span>
-                                <span
-                                    class="inline-flex items-center gap-1 text-xs text-base-content/60"
-                                >
-                                    <i
-                                        class="hgi hgi-stroke hgi-rounded hgi-timer-01"
-                                    ></i>
+                                <span class="text-xs" style="color: #a68888">
                                     {{ booking.service_duration }} min
                                 </span>
                             </div>
 
-                            <!-- Notes (if any) -->
+                            <!-- Notes -->
                             <p
                                 v-if="booking.notes"
-                                class="text-xs opacity-70 italic line-clamp-2 pt-1"
+                                class="text-xs italic line-clamp-2 pt-1"
+                                style="color: #a68888"
                             >
                                 "{{ booking.notes }}"
                             </p>
@@ -483,11 +462,13 @@ const isEmpty = computed(() => (props.bookings.data ?? []).length === 0);
                                         booking.status,
                                     )
                                 "
-                                class="alert alert-warning py-2 px-3 rounded-xl text-xs"
+                                class="rounded-md border px-3 py-2 text-xs"
+                                style="
+                                    background-color: #fdf0f3;
+                                    border-color: #f4d9dd;
+                                    color: #7a2f3d;
+                                "
                             >
-                                <i
-                                    class="hgi hgi-stroke hgi-rounded hgi-information-circle"
-                                ></i>
                                 This appointment date has passed.
                             </div>
                         </div>
@@ -505,11 +486,13 @@ const isEmpty = computed(() => (props.bookings.data ?? []).length === 0);
                             v-for="(link, i) in bookings.links"
                             :key="i"
                             :href="link.url || '#'"
-                            class="join-item btn btn-sm"
-                            :class="{
-                                'btn-active btn-primary': link.active,
-                                'btn-disabled': !link.url,
-                            }"
+                            class="join-item btn btn-sm rounded-none"
+                            :style="
+                                link.active
+                                    ? 'background-color: #c9a44c; color: #ffffff; border-color: #c9a44c;'
+                                    : ''
+                            "
+                            :class="{ 'btn-disabled': !link.url }"
                             v-html="link.label"
                         />
                     </div>

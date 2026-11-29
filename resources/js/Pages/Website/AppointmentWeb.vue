@@ -12,6 +12,7 @@ const props = defineProps({
     timeSlots: { type: Array, default: () => [] },
     availability: { type: Object, default: () => ({}) },
     isAuthenticated: { type: Boolean, default: false },
+    slotMeta: { type: Object, default: () => ({}) },
     defaults: {
         type: Object,
         default: () => ({ full_name: "", phone: "", email: "" }),
@@ -20,9 +21,6 @@ const props = defineProps({
 
 const page = usePage();
 
-/* ------------------------------------------------------------------ */
-/* Form — prefilled from the customer's account                       */
-/* ------------------------------------------------------------------ */
 const form = useForm({
     service_id: null,
     full_name: props.defaults.full_name,
@@ -33,23 +31,17 @@ const form = useForm({
     notes: "",
 });
 
-/* Whether the customer has a prefilled profile that we can collapse */
 const hasPrefilledProfile = computed(
     () =>
         props.isAuthenticated &&
         (props.defaults.full_name || props.defaults.phone),
 );
 
-/* Toggle to "edit my details" */
 const editingDetails = ref(!hasPrefilledProfile.value);
-
 const activeCategory = ref("all");
 const searchQuery = ref("");
 const selectedService = ref(null);
 
-/* ------------------------------------------------------------------ */
-/* Success alert                                                      */
-/* ------------------------------------------------------------------ */
 const showSuccess = ref(false);
 const successMessage = ref("");
 
@@ -65,9 +57,6 @@ watch(
     { immediate: true },
 );
 
-/* ------------------------------------------------------------------ */
-/* Filtering                                                          */
-/* ------------------------------------------------------------------ */
 const filteredServices = computed(() =>
     props.services.filter((s) => {
         const mc =
@@ -87,9 +76,6 @@ const formatPrice = (v) =>
         minimumFractionDigits: 0,
     }).format(v);
 
-/* ------------------------------------------------------------------ */
-/* Availability                                                       */
-/* ------------------------------------------------------------------ */
 const todayIso = new Date().toISOString().slice(0, 10);
 
 const isSlotAvailable = (date, slot) => {
@@ -105,6 +91,19 @@ const isDateFullyBlocked = (date) => {
     return Object.values(day).every((v) => v === false);
 };
 
+const isPastSlot = (date, slot) => {
+    if (!date) return false;
+    const [time, meridiem] = slot.split(" ");
+    const [hStr, mStr] = time.split(":");
+    let h = parseInt(hStr, 10);
+    const m = parseInt(mStr, 10);
+    if (meridiem === "PM" && h !== 12) h += 12;
+    if (meridiem === "AM" && h === 12) h = 0;
+    const slotDate = new Date(date + "T00:00:00");
+    slotDate.setHours(h, m, 0, 0);
+    return slotDate.getTime() < Date.now();
+};
+
 const dateIsValid = computed(
     () => !!form.booking_date && !isDateFullyBlocked(form.booking_date),
 );
@@ -115,16 +114,19 @@ watch(
         if (d && form.time_slot && !isSlotAvailable(d, form.time_slot)) {
             form.time_slot = "";
         }
+        if (d && form.time_slot && isPastSlot(d, form.time_slot)) {
+            form.time_slot = "";
+        }
     },
 );
 
 const canPickSlot = (slot) =>
-    dateIsValid.value && isSlotAvailable(form.booking_date, slot);
+    dateIsValid.value &&
+    isSlotAvailable(form.booking_date, slot) &&
+    !isPastSlot(form.booking_date, slot);
 
-/* ------------------------------------------------------------------ */
-/* Selection                                                          */
-/* ------------------------------------------------------------------ */
 const selectService = (service) => {
+    if (!service.is_active) return;
     selectedService.value = service;
     form.service_id = service.id;
     if (window.innerWidth < 1024) {
@@ -141,9 +143,6 @@ const clearSelection = () => {
     form.service_id = null;
 };
 
-/* ------------------------------------------------------------------ */
-/* Submit                                                             */
-/* ------------------------------------------------------------------ */
 const confirmBooking = () => {
     if (!props.isAuthenticated) {
         router.visit(route("auth.web.index"));
@@ -153,7 +152,6 @@ const confirmBooking = () => {
     form.post(route("appointment.web.store"), {
         preserveScroll: true,
         onSuccess: () => {
-            // Keep the prefilled customer details, only reset booking fields
             form.reset("service_id", "booking_date", "time_slot", "notes");
             selectedService.value = null;
         },
@@ -164,13 +162,16 @@ const confirmBooking = () => {
 <template>
     <Head title="Book an Appointment" />
 
-    <div class="overflow-x-hidden bg-base-100 text-base-content">
+    <div
+        class="overflow-x-hidden"
+        style="background-color: #ffffff; color: #4a2b2b"
+    >
         <!-- SUCCESS ALERT -->
         <Transition
-            enter-active-class="transition duration-300 ease-out"
-            enter-from-class="opacity-0 -translate-y-2"
+            enter-active-class="transition duration-200 ease-out"
+            enter-from-class="opacity-0 -translate-y-1"
             enter-to-class="opacity-100 translate-y-0"
-            leave-active-class="transition duration-200 ease-in"
+            leave-active-class="transition duration-150 ease-in"
             leave-from-class="opacity-100"
             leave-to-class="opacity-0"
         >
@@ -179,14 +180,20 @@ const confirmBooking = () => {
                 class="fixed top-20 left-1/2 -translate-x-1/2 z-60 w-[calc(100%-2rem)] max-w-md"
             >
                 <div
-                    class="alert alert-success rounded-2xl shadow-xl border border-success/30 flex items-start gap-3"
+                    class="rounded-lg shadow-lg border flex items-start gap-3 p-4"
+                    style="
+                        background-color: #ffffff;
+                        border-color: #f4d9dd;
+                        color: #7a2f3d;
+                    "
                     role="alert"
                 >
                     <i
-                        class="hgi hgi-stroke hgi-rounded hgi-checkmark-circle-02 text-2xl shrink-0"
+                        class="hgi hgi-stroke hgi-rounded hgi-checkmark-circle-02 text-xl shrink-0"
+                        style="color: #c9a44c"
                     ></i>
                     <div class="flex-1 min-w-0">
-                        <p class="font-semibold leading-tight">
+                        <p class="font-semibold leading-tight text-sm">
                             Booking confirmed
                         </p>
                         <p class="text-xs mt-0.5 opacity-80 wrap-break-word">
@@ -205,60 +212,56 @@ const confirmBooking = () => {
             </div>
         </Transition>
 
-        <!-- HERO (unchanged) -->
-        <section class="relative pt-20 pb-16 sm:pt-28 sm:pb-20 overflow-hidden">
-            <div
-                class="absolute -top-32 -left-32 w-96 h-96 rounded-full bg-primary/10 blur-3xl"
-            ></div>
-            <div
-                class="absolute -bottom-32 -right-32 w-md h-112 rounded-full bg-secondary/10 blur-3xl"
-            ></div>
-
-            <div class="relative container mx-auto px-6 lg:px-10 text-center">
-                <span
-                    class="inline-flex items-center gap-2 badge badge-primary badge-outline badge-lg uppercase tracking-widest text-xs mb-5"
-                >
-                    <i class="hgi hgi-stroke hgi-rounded hgi-calendar-03"></i>
-                    Reservations
-                </span>
-                <h1
-                    class="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-tight"
-                >
-                    Book Your
-                    <span
-                        class="block bg-linear-to-r from-primary via-secondary to-primary bg-clip-text text-transparent"
+        <!-- HERO -->
+        <section class="pt-20 pb-10">
+            <div class="container mx-auto px-6 lg:px-10">
+                <div class="max-w-2xl">
+                    <p
+                        class="text-xs uppercase tracking-[0.2em] font-medium mb-3"
+                        style="color: #a68888"
                     >
-                        Beauty Appointment
-                    </span>
-                </h1>
-                <p
-                    class="mt-4 text-base sm:text-lg text-base-content/70 max-w-2xl mx-auto"
-                >
-                    Pick a service, choose a date and time, and we'll handle the
-                    rest. It only takes a minute.
-                </p>
+                        Reservations
+                    </p>
+                    <h1
+                        class="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight leading-tight"
+                    >
+                        Book an appointment.
+                    </h1>
+                    <p
+                        class="mt-3 max-w-xl leading-relaxed"
+                        style="color: #7a5c5c"
+                    >
+                        Pick a service, choose a date and time, and we'll handle
+                        the rest. It only takes a minute.
+                    </p>
 
-                <div
-                    v-if="!props.isAuthenticated"
-                    class="mt-6 inline-flex items-center gap-2 rounded-full bg-warning/10 text-warning-content border border-warning/30 px-4 py-2 text-sm"
-                >
-                    <i
-                        class="hgi hgi-stroke hgi-rounded hgi-information-circle"
-                    ></i>
-                    <span>
-                        Please
-                        <a
-                            href="/mi-bella-la-vida/login"
-                            class="font-semibold underline"
-                            >sign in</a
-                        >
-                        to complete your booking.
-                    </span>
+                    <div
+                        v-if="!props.isAuthenticated"
+                        class="mt-5 inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm"
+                        style="
+                            background-color: #fdf0f3;
+                            border-color: #f4d9dd;
+                            color: #7a2f3d;
+                        "
+                    >
+                        <i
+                            class="hgi hgi-stroke hgi-rounded hgi-information-circle"
+                        ></i>
+                        <span>
+                            Please
+                            <a
+                                href="/mi-bella-la-vida/login"
+                                class="font-semibold underline"
+                                >sign in</a
+                            >
+                            to complete your booking.
+                        </span>
+                    </div>
                 </div>
             </div>
         </section>
 
-        <!-- MAIN GRID (unchanged layout) -->
+        <!-- MAIN GRID -->
         <section class="pb-20">
             <div
                 class="container mx-auto px-4 sm:px-6 lg:px-10 grid grid-cols-1 lg:grid-cols-12 gap-8"
@@ -266,12 +269,14 @@ const confirmBooking = () => {
                 <!-- LEFT: services -->
                 <div class="lg:col-span-7 xl:col-span-8 space-y-6">
                     <div
-                        class="card bg-base-100 border border-base-300/60 rounded-3xl shadow-sm"
+                        class="rounded-lg border"
+                        style="border-color: #f0e6e0"
                     >
-                        <div class="card-body p-5 sm:p-6 gap-4">
+                        <div class="p-5 sm:p-6 space-y-4">
                             <div class="relative">
                                 <span
-                                    class="absolute inset-y-0 left-0 flex items-center pl-3 text-base-content/50 z-1"
+                                    class="absolute inset-y-0 left-0 flex items-center pl-3"
+                                    style="color: #a68888"
                                 >
                                     <i
                                         class="hgi hgi-stroke hgi-rounded hgi-search-01 text-lg"
@@ -281,7 +286,8 @@ const confirmBooking = () => {
                                     v-model="searchQuery"
                                     type="text"
                                     placeholder="Search services (e.g. haircut, rebond, manicure)"
-                                    class="input input-bordered w-full rounded-xl pl-10 focus:input-primary"
+                                    class="input input-bordered w-full rounded-md pl-10"
+                                    style="border-color: #ead9dc"
                                 />
                             </div>
 
@@ -290,11 +296,11 @@ const confirmBooking = () => {
                                     v-for="cat in props.categories"
                                     :key="cat.key"
                                     type="button"
-                                    class="btn btn-sm rounded-full"
-                                    :class="
+                                    class="btn btn-sm rounded-md normal-case text-xs font-medium"
+                                    :style="
                                         activeCategory === cat.key
-                                            ? 'btn-primary'
-                                            : 'btn-ghost border border-base-300'
+                                            ? 'background-color: #c9a44c; color: #ffffff; border: none;'
+                                            : 'background-color: #ffffff; color: #4a2b2b; border: 1px solid #ead9dc;'
                                     "
                                     @click="activeCategory = cat.key"
                                 >
@@ -312,21 +318,29 @@ const confirmBooking = () => {
                             v-for="service in filteredServices"
                             :key="service.id"
                             type="button"
-                            class="group text-left card bg-base-100 border rounded-2xl shadow-sm hover:shadow-xl hover:-translate-y-0.5 transition-all duration-200 overflow-hidden"
-                            :class="
-                                selectedService?.id === service.id
-                                    ? 'border-primary ring-2 ring-primary/30'
-                                    : 'border-base-300/60'
-                            "
+                            class="group text-left rounded-lg border transition-all duration-200 overflow-hidden"
+                            :style="{
+                                borderColor:
+                                    selectedService?.id === service.id
+                                        ? '#c9a44c'
+                                        : '#f0e6e0',
+                                backgroundColor: '#ffffff',
+                                opacity: !service.is_active ? 0.6 : 1,
+                                cursor: !service.is_active
+                                    ? 'not-allowed'
+                                    : 'pointer',
+                            }"
+                            :disabled="!service.is_active"
                             @click="selectService(service)"
                         >
-                            <div class="card-body p-4 sm:p-5">
+                            <div class="p-4 sm:p-5">
                                 <div
                                     class="flex items-start justify-between gap-3"
                                 >
                                     <div class="min-w-0">
                                         <p
-                                            class="text-xs uppercase tracking-widest opacity-60 font-medium"
+                                            class="text-xs uppercase tracking-wider font-medium"
+                                            style="color: #a68888"
                                         >
                                             {{ service.category }}
                                         </p>
@@ -337,14 +351,22 @@ const confirmBooking = () => {
                                         </h3>
                                     </div>
                                     <div
-                                        class="shrink-0 w-8 h-8 rounded-full flex items-center justify-center transition-colors"
-                                        :class="
-                                            selectedService?.id === service.id
-                                                ? 'bg-primary text-primary-content'
-                                                : 'bg-base-200 text-base-content/70 group-hover:bg-primary/10'
+                                        class="shrink-0 w-8 h-8 rounded-md flex items-center justify-center"
+                                        :style="
+                                            !service.is_active
+                                                ? 'background-color: #f0e6e0; color: #a68888;'
+                                                : selectedService?.id ===
+                                                    service.id
+                                                  ? 'background-color: #c9a44c; color: #ffffff;'
+                                                  : 'background-color: #fdf0f3; color: #a06b76;'
                                         "
                                     >
                                         <i
+                                            v-if="!service.is_active"
+                                            class="hgi hgi-stroke hgi-rounded hgi-lock-01"
+                                        ></i>
+                                        <i
+                                            v-else
                                             :class="
                                                 selectedService?.id ===
                                                 service.id
@@ -358,17 +380,27 @@ const confirmBooking = () => {
                                 <div
                                     class="mt-3 flex items-center justify-between text-sm"
                                 >
-                                    <span class="font-bold text-primary">
+                                    <span class="font-semibold">
                                         {{ formatPrice(service.price) }}
                                     </span>
                                     <span
-                                        class="inline-flex items-center gap-1 text-base-content/60"
+                                        class="text-xs"
+                                        style="color: #a68888"
                                     >
-                                        <i
-                                            class="hgi hgi-stroke hgi-rounded hgi-clock-01"
-                                        ></i>
                                         {{ service.duration }} min
                                     </span>
+                                </div>
+
+                                <div
+                                    v-if="!service.is_active"
+                                    class="mt-2 inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium border"
+                                    style="
+                                        background-color: #fdf0f3;
+                                        border-color: #f4d9dd;
+                                        color: #a06b76;
+                                    "
+                                >
+                                    Unavailable
                                 </div>
                             </div>
                         </button>
@@ -376,14 +408,18 @@ const confirmBooking = () => {
 
                     <div
                         v-else
-                        class="card bg-base-100 border border-dashed border-base-300 rounded-2xl"
+                        class="rounded-lg border border-dashed"
+                        style="border-color: #ead9dc"
                     >
-                        <div class="card-body items-center text-center py-12">
+                        <div
+                            class="flex flex-col items-center text-center py-12 px-4"
+                        >
                             <i
-                                class="hgi hgi-stroke hgi-rounded hgi-search-x text-4xl opacity-40"
+                                class="hgi hgi-stroke hgi-rounded hgi-search-x text-4xl"
+                                style="color: #a68888; opacity: 0.5"
                             ></i>
                             <p class="font-medium mt-2">No services found</p>
-                            <p class="text-sm opacity-60">
+                            <p class="text-sm mt-1" style="color: #a68888">
                                 Try a different keyword or category.
                             </p>
                         </div>
@@ -395,22 +431,26 @@ const confirmBooking = () => {
                     <div class="lg:sticky lg:top-24">
                         <div
                             id="booking-form"
-                            class="card bg-base-100 border border-base-300/60 rounded-3xl shadow-xl overflow-hidden scroll-mt-24"
+                            class="rounded-lg border overflow-hidden scroll-mt-24"
+                            style="border-color: #f0e6e0"
                         >
+                            <!-- Selected service header -->
                             <div
-                                class="p-5 sm:p-6 border-b border-base-200"
-                                :class="
-                                    selectedService
-                                        ? 'bg-linear-to-br from-primary/10 via-secondary/5 to-transparent'
-                                        : 'bg-base-200/60'
-                                "
+                                class="p-5 sm:p-6 border-b"
+                                :style="{
+                                    backgroundColor: selectedService
+                                        ? '#fdf0f3'
+                                        : '#ffffff',
+                                    borderColor: '#f0e6e0',
+                                }"
                             >
                                 <div
                                     class="flex items-start justify-between gap-3"
                                 >
                                     <div class="min-w-0">
                                         <p
-                                            class="text-xs uppercase tracking-widest opacity-60 font-medium"
+                                            class="text-xs uppercase tracking-wider font-medium"
+                                            style="color: #a68888"
                                         >
                                             {{
                                                 selectedService
@@ -419,7 +459,7 @@ const confirmBooking = () => {
                                             }}
                                         </p>
                                         <h2
-                                            class="font-bold text-lg leading-tight mt-1 truncate"
+                                            class="font-semibold text-base leading-tight mt-1 truncate"
                                         >
                                             {{
                                                 selectedService
@@ -429,7 +469,8 @@ const confirmBooking = () => {
                                         </h2>
                                         <p
                                             v-if="selectedService"
-                                            class="text-sm opacity-70 mt-1"
+                                            class="text-sm mt-1"
+                                            style="color: #7a5c5c"
                                         >
                                             {{
                                                 formatPrice(
@@ -440,9 +481,16 @@ const confirmBooking = () => {
                                         </p>
                                         <p
                                             v-else
-                                            class="text-sm opacity-60 mt-1"
+                                            class="text-sm mt-1"
+                                            style="color: #a68888"
                                         >
                                             Pick one on the left to continue.
+                                        </p>
+                                        <p
+                                            v-if="form.errors.service_id"
+                                            class="text-error text-xs mt-1"
+                                        >
+                                            {{ form.errors.service_id }}
                                         </p>
                                     </div>
                                     <button
@@ -460,21 +508,27 @@ const confirmBooking = () => {
                             </div>
 
                             <form
-                                class="card-body p-5 sm:p-6 space-y-5"
+                                class="p-5 sm:p-6 space-y-5"
                                 @submit.prevent="confirmBooking"
                             >
+                                <!-- Prefilled profile block -->
                                 <div
                                     v-if="
                                         hasPrefilledProfile && !editingDetails
                                     "
-                                    class="rounded-2xl bg-base-200/60 border border-base-300/60 p-4 space-y-2"
+                                    class="rounded-md border p-4 space-y-2"
+                                    style="
+                                        background-color: #fdf0f3;
+                                        border-color: #f4d9dd;
+                                    "
                                 >
                                     <div
                                         class="flex items-start justify-between gap-3"
                                     >
                                         <div class="min-w-0">
                                             <p
-                                                class="text-xs uppercase tracking-widest opacity-60 font-medium"
+                                                class="text-xs uppercase tracking-wider font-medium"
+                                                style="color: #a06b76"
                                             >
                                                 Booking as
                                             </p>
@@ -484,23 +538,21 @@ const confirmBooking = () => {
                                                 {{ form.full_name || "—" }}
                                             </p>
                                             <p
-                                                class="text-sm opacity-70 truncate"
+                                                class="text-sm truncate"
+                                                style="color: #7a5c5c"
                                             >
                                                 {{ form.phone || form.email }}
                                             </p>
                                         </div>
                                         <button
                                             type="button"
-                                            class="btn btn-ghost btn-xs rounded-full shrink-0"
+                                            class="btn btn-ghost btn-xs rounded-md shrink-0"
                                             @click="editingDetails = true"
                                         >
-                                            <i
-                                                class="hgi hgi-stroke hgi-rounded hgi-edit-02"
-                                            ></i>
                                             Edit
                                         </button>
                                     </div>
-                                    <p class="text-xs opacity-60">
+                                    <p class="text-xs" style="color: #a68888">
                                         We'll use your account details for this
                                         booking.
                                     </p>
@@ -511,16 +563,18 @@ const confirmBooking = () => {
                                     <div class="flex flex-col gap-1.5">
                                         <label
                                             for="full_name"
-                                            class="text-sm font-medium text-base-content/80"
+                                            class="text-sm font-medium"
+                                            style="color: #4a2b2b"
                                         >
-                                            Full Name
+                                            Full name
                                         </label>
                                         <input
                                             id="full_name"
                                             v-model="form.full_name"
                                             type="text"
                                             placeholder="Jane Doe"
-                                            class="input input-bordered w-full rounded-xl focus:input-primary"
+                                            class="input input-bordered w-full rounded-md"
+                                            style="border-color: #ead9dc"
                                             :class="{
                                                 'input-error':
                                                     form.errors.full_name,
@@ -538,16 +592,18 @@ const confirmBooking = () => {
                                     <div class="flex flex-col gap-1.5">
                                         <label
                                             for="phone"
-                                            class="text-sm font-medium text-base-content/80"
+                                            class="text-sm font-medium"
+                                            style="color: #4a2b2b"
                                         >
-                                            Phone Number
+                                            Phone number
                                         </label>
                                         <input
                                             id="phone"
                                             v-model="form.phone"
                                             type="tel"
                                             placeholder="+63 912 345 6789"
-                                            class="input input-bordered w-full rounded-xl focus:input-primary"
+                                            class="input input-bordered w-full rounded-md"
+                                            style="border-color: #ead9dc"
                                             :class="{
                                                 'input-error':
                                                     form.errors.phone,
@@ -565,7 +621,8 @@ const confirmBooking = () => {
                                     <div class="flex flex-col gap-1.5">
                                         <label
                                             for="email"
-                                            class="text-sm font-medium text-base-content/80"
+                                            class="text-sm font-medium"
+                                            style="color: #4a2b2b"
                                         >
                                             Email (optional)
                                         </label>
@@ -574,7 +631,8 @@ const confirmBooking = () => {
                                             v-model="form.email"
                                             type="email"
                                             placeholder="you@example.com"
-                                            class="input input-bordered w-full rounded-xl focus:input-primary"
+                                            class="input input-bordered w-full rounded-md"
+                                            style="border-color: #ead9dc"
                                             :class="{
                                                 'input-error':
                                                     form.errors.email,
@@ -588,34 +646,32 @@ const confirmBooking = () => {
                                         </p>
                                     </div>
 
-                                    <!-- Back to prefilled mode (only for authenticated customers) -->
                                     <button
                                         v-if="hasPrefilledProfile"
                                         type="button"
                                         class="btn btn-ghost btn-xs self-start"
                                         @click="editingDetails = false"
                                     >
-                                        <i
-                                            class="hgi hgi-stroke hgi-rounded hgi-arrow-left-01"
-                                        ></i>
                                         Use my account details
                                     </button>
                                 </div>
 
-                                <!-- Preferred Date -->
+                                <!-- Date -->
                                 <div class="flex flex-col gap-1.5">
                                     <label
                                         for="booking_date"
-                                        class="text-sm font-medium text-base-content/80"
+                                        class="text-sm font-medium"
+                                        style="color: #4a2b2b"
                                     >
-                                        Preferred Date
+                                        Preferred date
                                     </label>
                                     <input
                                         id="booking_date"
                                         v-model="form.booking_date"
                                         type="date"
                                         :min="todayIso"
-                                        class="input input-bordered w-full rounded-xl focus:input-primary"
+                                        class="input input-bordered w-full rounded-md"
+                                        style="border-color: #ead9dc"
                                         :class="{
                                             'input-error':
                                                 (form.booking_date &&
@@ -645,19 +701,21 @@ const confirmBooking = () => {
                                     </p>
                                 </div>
 
-                                <!-- Preferred Time -->
+                                <!-- Time -->
                                 <div class="flex flex-col gap-1.5">
                                     <div
                                         class="flex items-center justify-between"
                                     >
                                         <span
-                                            class="text-sm font-medium text-base-content/80"
+                                            class="text-sm font-medium"
+                                            style="color: #4a2b2b"
                                         >
-                                            Preferred Time
+                                            Preferred time
                                         </span>
                                         <span
                                             v-if="!form.booking_date"
-                                            class="text-xs opacity-60"
+                                            class="text-xs"
+                                            style="color: #a68888"
                                         >
                                             Pick a date first
                                         </span>
@@ -669,20 +727,45 @@ const confirmBooking = () => {
                                             v-for="slot in props.timeSlots"
                                             :key="slot"
                                             type="button"
-                                            class="btn btn-sm rounded-lg justify-center font-medium"
-                                            :class="[
+                                            class="btn btn-sm rounded-md justify-center font-medium relative"
+                                            :style="
                                                 form.time_slot === slot &&
                                                 isSlotAvailable(
                                                     form.booking_date,
                                                     slot,
+                                                ) &&
+                                                !isPastSlot(
+                                                    form.booking_date,
+                                                    slot,
                                                 )
-                                                    ? 'btn-primary'
-                                                    : 'btn-ghost border border-base-300',
+                                                    ? 'background-color: #c9a44c; color: #ffffff; border: none;'
+                                                    : 'background-color: #ffffff; color: #4a2b2b; border: 1px solid #ead9dc;'
+                                            "
+                                            :class="[
                                                 !canPickSlot(slot)
-                                                    ? 'btn-disabled opacity-50 line-through'
+                                                    ? 'btn-disabled opacity-50'
+                                                    : '',
+                                                isPastSlot(
+                                                    form.booking_date,
+                                                    slot,
+                                                )
+                                                    ? 'line-through'
                                                     : '',
                                             ]"
                                             :disabled="!canPickSlot(slot)"
+                                            :title="
+                                                isPastSlot(
+                                                    form.booking_date,
+                                                    slot,
+                                                )
+                                                    ? 'This time slot has already passed'
+                                                    : !isSlotAvailable(
+                                                            form.booking_date,
+                                                            slot,
+                                                        )
+                                                      ? 'This time slot is fully booked or blocked'
+                                                      : ''
+                                            "
                                             @click="form.time_slot = slot"
                                         >
                                             {{ slot }}
@@ -700,7 +783,8 @@ const confirmBooking = () => {
                                 <div class="flex flex-col gap-1.5">
                                     <label
                                         for="notes"
-                                        class="text-sm font-medium text-base-content/80"
+                                        class="text-sm font-medium"
+                                        style="color: #4a2b2b"
                                     >
                                         Notes (optional)
                                     </label>
@@ -709,7 +793,8 @@ const confirmBooking = () => {
                                         v-model="form.notes"
                                         rows="3"
                                         placeholder="Any preferences or special requests?"
-                                        class="textarea textarea-bordered w-full rounded-xl focus:textarea-primary"
+                                        class="textarea textarea-bordered w-full rounded-md"
+                                        style="border-color: #ead9dc"
                                     ></textarea>
                                     <p
                                         v-if="form.errors.notes"
@@ -723,7 +808,11 @@ const confirmBooking = () => {
                                 <div class="pt-1">
                                     <button
                                         type="submit"
-                                        class="btn btn-primary btn-lg btn-block rounded-full shadow-lg shadow-primary/25"
+                                        class="btn rounded-md w-full h-11 normal-case text-sm font-medium border-0"
+                                        style="
+                                            background-color: #c9a44c;
+                                            color: #ffffff;
+                                        "
                                         :disabled="
                                             form.processing ||
                                             !selectedService ||
@@ -736,14 +825,12 @@ const confirmBooking = () => {
                                             class="loading loading-spinner loading-sm"
                                         ></span>
                                         <template v-else>
-                                            <i
-                                                class="hgi hgi-stroke hgi-rounded hgi-calendar-check-01"
-                                            ></i>
-                                            Confirm Booking
+                                            Confirm booking
                                         </template>
                                     </button>
                                     <p
-                                        class="text-xs text-center opacity-60 mt-2"
+                                        class="text-xs text-center mt-2"
+                                        style="color: #a68888"
                                     >
                                         You'll receive a confirmation shortly
                                         after submitting.
@@ -752,30 +839,35 @@ const confirmBooking = () => {
                             </form>
                         </div>
 
+                        <!-- Help card -->
                         <div
-                            class="mt-4 card bg-base-200/60 border border-base-300/60 rounded-2xl"
+                            class="mt-4 rounded-lg border p-4"
+                            style="
+                                background-color: #fdf0f3;
+                                border-color: #f4d9dd;
+                            "
                         >
-                            <div class="card-body p-4 sm:p-5">
-                                <div class="flex items-start gap-3">
-                                    <div
-                                        class="rounded-full bg-primary/10 p-2 shrink-0"
-                                    >
-                                        <i
-                                            class="hgi hgi-stroke hgi-rounded hgi-customer-support text-primary"
-                                        ></i>
-                                    </div>
-                                    <div class="text-sm">
-                                        <p class="font-semibold">
-                                            Need help booking?
-                                        </p>
-                                        <p class="opacity-70 mt-0.5">
-                                            Call us at
-                                            <span class="font-medium"
-                                                >+63 912 345 6789</span
-                                            >
-                                            or visit us during opening hours.
-                                        </p>
-                                    </div>
+                            <div class="flex items-start gap-3">
+                                <div
+                                    class="rounded-full p-2 shrink-0"
+                                    style="background-color: #f9d9e0"
+                                >
+                                    <i
+                                        class="hgi hgi-stroke hgi-rounded hgi-customer-support"
+                                        style="color: #7a2f3d"
+                                    ></i>
+                                </div>
+                                <div class="text-sm">
+                                    <p class="font-semibold">
+                                        Need help booking?
+                                    </p>
+                                    <p class="mt-0.5" style="color: #7a5c5c">
+                                        Call us at
+                                        <span class="font-medium"
+                                            >+63 912 345 6789</span
+                                        >
+                                        or visit us during opening hours.
+                                    </p>
                                 </div>
                             </div>
                         </div>

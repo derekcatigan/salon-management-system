@@ -19,6 +19,7 @@ class InventoryController extends Controller
         $stockFilter = $request->query('stock', 'all');
         $sort = $request->query('sort', 'name');
         $dir = $request->query('dir', 'asc') === 'desc' ? 'desc' : 'asc';
+        $sellableFilter = $request->query('sellable', 'all');
         $perPage = 8;
 
         $query = Product::query()->search($search);
@@ -39,6 +40,12 @@ class InventoryController extends Controller
             $sort = 'name';
         }
 
+        if ($sellableFilter === 'yes') {
+            $query->where('sellable', true);
+        } elseif ($sellableFilter === 'no') {
+            $query->where('sellable', false);
+        }
+
         $products = $query
             ->orderBy($sort, $dir)
             ->paginate($perPage)
@@ -55,6 +62,7 @@ class InventoryController extends Controller
                 'reorder_level' => $p->reorder_level,
                 'unit' => $p->unit,
                 'description' => $p->description,
+                'sellable' => (bool) $p->sellable,
                 'updated_at' => $p->updated_at?->format('Y-m-d'),
             ]);
 
@@ -73,6 +81,7 @@ class InventoryController extends Controller
                 'q' => $search,
                 'category' => $category,
                 'stock' => $stockFilter,
+                'sellable' => $sellableFilter,
                 'sort' => $sort,
                 'dir' => $dir,
             ],

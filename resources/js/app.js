@@ -1,6 +1,7 @@
 // resources\js\app.js
 import "../css/app.css";
 import "vue-sonner/style.css";
+import "./bootstrap.js";
 import { createApp, h } from "vue";
 import { createInertiaApp, Head, Link } from "@inertiajs/vue3";
 import { ZiggyVue } from "ziggy-js";

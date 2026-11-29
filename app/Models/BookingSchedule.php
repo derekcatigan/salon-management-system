@@ -2,11 +2,12 @@
 
 namespace App\Models;
 
+use App\Enum\BookingStatusEnum;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 
-#[Fillable(['date', 'time_slot', 'is_available', 'note', 'updated_by'])]
+#[Fillable(['date', 'time_slot', 'is_available', 'max_bookings', 'note', 'updated_by'])]
 class BookingSchedule extends Model
 {
     use HasUuids;
@@ -16,6 +17,7 @@ class BookingSchedule extends Model
         return [
             'date' => 'date:Y-m-d',
             'is_available' => 'boolean',
+            'max_bookings' => 'integer',
         ];
     }
 
@@ -32,5 +34,21 @@ class BookingSchedule extends Model
     public function scopeAvailable($query)
     {
         return $query->where('is_available', true);
+    }
+
+    /**
+     * Number of non-cancelled bookings currently on this date/slot.
+     */
+    public function activeBookingsCount(): int
+    {
+        return Booking::query()
+            ->whereDate('booking_date', $this->date->toDateString())
+            ->where('time_slot', $this->time_slot)
+            ->whereIn('status', [
+                BookingStatusEnum::Pending->value,
+                BookingStatusEnum::Confirmed->value,
+                BookingStatusEnum::Completed->value,
+            ])
+            ->count();
     }
 }

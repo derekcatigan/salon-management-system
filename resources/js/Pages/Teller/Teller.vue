@@ -1,7 +1,7 @@
-<!-- resources/js/Pages/Teller/Teller.vue -->
+<!-- resources\js\Pages\Teller\Teller.vue -->
 <script setup>
 import { ref, computed } from "vue";
-import { router, useForm, usePage } from "@inertiajs/vue3";
+import { router, usePage } from "@inertiajs/vue3";
 import { toast } from "vue-sonner";
 import Layout from "@/Layouts/Layout.vue";
 
@@ -10,6 +10,7 @@ defineOptions({ layout: Layout });
 const props = defineProps({
     services: { type: Array, required: true },
     products: { type: Array, required: true },
+    confirmedAppointments: { type: Array, default: () => [] },
     recentSales: { type: Array, required: true },
     stats: { type: Object, required: true },
 });
@@ -17,7 +18,7 @@ const props = defineProps({
 const page = usePage();
 
 /* ------------------------------------------------------------------ */
-/* Short / Over indicator                                              */
+/* Drawer state                                                       */
 /* ------------------------------------------------------------------ */
 const hasDrawerCount = computed(() => props.stats.has_drawer_count);
 const expectedDrawer = computed(() => props.stats.expected_drawer ?? 0);
@@ -89,10 +90,22 @@ const filteredProducts = computed(() => {
     );
 });
 
+const filteredAppointments = computed(() => {
+    const q = search.value.trim().toLowerCase();
+    if (!q) return props.confirmedAppointments;
+    return props.confirmedAppointments.filter(
+        (b) =>
+            b.reference_no.toLowerCase().includes(q) ||
+            b.full_name.toLowerCase().includes(q) ||
+            b.service_name.toLowerCase().includes(q),
+    );
+});
+
 /* ------------------------------------------------------------------ */
-/* Cart                                                                */
+/* Cart                                                               */
 /* ------------------------------------------------------------------ */
 const cart = ref([]);
+const bookingIds = ref([]);
 
 function addToCart(item, type) {
     const key = `${type}:${item.id}`;
@@ -119,7 +132,33 @@ function addToCart(item, type) {
     }
 }
 
+function addAppointmentToCart(booking) {
+    // Prevent re-adding
+    if (cart.value.some((c) => c.key === `booking:${booking.id}`)) {
+        toast.info("This appointment is already in the cart.");
+        return;
+    }
+
+    cart.value.push({
+        key: `booking:${booking.id}`,
+        item_type: "service",
+        item_id: booking.id, // placeholder; resolved as a booking instead of a service
+        booking_id: booking.id,
+        name: `${booking.service_name} · ${booking.full_name}`,
+        sku: booking.reference_no,
+        price: booking.service_price,
+        quantity: 1,
+        max: 1,
+        unit: null,
+    });
+
+    bookingIds.value.push(booking.id);
+    showConfirmedModal.value = false;
+    toast.success("Appointment added to cart.");
+}
+
 function increment(item) {
+    if (item.booking_id) return; // appointments are 1-per-booking
     if (item.max && item.quantity >= item.max) {
         toast.error(`Only ${item.max} left.`);
         return;
@@ -128,11 +167,20 @@ function increment(item) {
 }
 
 function decrement(item) {
+    if (item.booking_id) {
+        removeItem(item);
+        return;
+    }
     if (item.quantity > 1) item.quantity--;
     else removeItem(item);
 }
 
 function removeItem(item) {
+    if (item.booking_id) {
+        bookingIds.value = bookingIds.value.filter(
+            (id) => id !== item.booking_id,
+        );
+    }
     cart.value = cart.value.filter((c) => c.key !== item.key);
 }
 
@@ -141,7 +189,7 @@ const subtotal = computed(() =>
 );
 
 /* ------------------------------------------------------------------ */
-/* Clear cart confirmation                                             */
+/* Clear cart modal                                                   */
 /* ------------------------------------------------------------------ */
 const showClearCartModal = ref(false);
 
@@ -149,14 +197,45 @@ function openClearCartModal() {
     if (!cart.value.length) return;
     showClearCartModal.value = true;
 }
-
 function closeClearCartModal() {
     showClearCartModal.value = false;
 }
-
 function confirmClearCart() {
     cart.value = [];
+    bookingIds.value = [];
     showClearCartModal.value = false;
+}
+
+/* ------------------------------------------------------------------ */
+/* Confirmed appointments modal                                       */
+/* ------------------------------------------------------------------ */
+const showConfirmedModal = ref(false);
+
+function openConfirmedModal() {
+    if (!props.confirmedAppointments.length) {
+        toast.info("No confirmed appointments right now.");
+        return;
+    }
+    showConfirmedModal.value = true;
+}
+function closeConfirmedModal() {
+    showConfirmedModal.value = false;
+}
+
+/* ------------------------------------------------------------------ */
+/* Recent sales modal                                                 */
+/* ------------------------------------------------------------------ */
+const showRecentSalesModal = ref(false);
+
+function openRecentSalesModal() {
+    if (!props.recentSales.length) {
+        toast.info("No sales yet today.");
+        return;
+    }
+    showRecentSalesModal.value = true;
+}
+function closeRecentSalesModal() {
+    showRecentSalesModal.value = false;
 }
 
 /* ------------------------------------------------------------------ */
@@ -195,6 +274,10 @@ function openCheckout() {
         toast.error("Cart is empty.");
         return;
     }
+    if (!props.stats.has_beginning) {
+        toast.error("Record your cash beginning before proceeding.");
+        return;
+    }
     discount.value = 0;
     amountPaid.value = 0;
     paymentMethod.value = "cash";
@@ -220,11 +303,14 @@ function submitCheckout() {
     }
 
     const payload = {
-        items: cart.value.map((c) => ({
-            item_type: c.item_type,
-            item_id: c.item_id,
-            quantity: c.quantity,
-        })),
+        items: cart.value
+            .filter((c) => !c.booking_id)
+            .map((c) => ({
+                item_type: c.item_type,
+                item_id: c.item_id,
+                quantity: c.quantity,
+            })),
+        booking_ids: bookingIds.value,
         discount: Number(discount.value || 0),
         amount_paid:
             paymentMethod.value === "cash"
@@ -238,10 +324,17 @@ function submitCheckout() {
                 : null,
     };
 
+    // Ensure the sale has at least one line item OR booking
+    if (!payload.items.length && !payload.booking_ids.length) {
+        toast.error("Cart is empty.");
+        return;
+    }
+
     router.post(route("teller.checkout"), payload, {
         preserveScroll: true,
         onSuccess: () => {
             cart.value = [];
+            bookingIds.value = [];
             showCheckout.value = false;
             const saleId = page.props.flash?.receipt_sale_id;
             if (saleId) openReceipt(saleId);
@@ -266,12 +359,10 @@ async function openReceipt(saleId) {
     loadingReceipt.value = true;
 
     try {
-        const res = await fetch(route("teller.receipt", saleId), {
+        const res = await window.axios.get(route("teller.receipt", saleId), {
             headers: { Accept: "application/json" },
-            credentials: "same-origin",
         });
-        if (!res.ok) throw new Error("Failed to load receipt");
-        receiptData.value = await res.json();
+        receiptData.value = res.data;
     } catch (e) {
         toast.error("Failed to load receipt.");
         showReceipt.value = false;
@@ -284,21 +375,25 @@ function closeReceipt() {
     showReceipt.value = false;
     receiptData.value = null;
     receiptSaleId.value = null;
-    router.reload({ preserveScroll: true, only: ["recentSales", "stats"] });
+    router.reload({
+        preserveScroll: true,
+        only: ["recentSales", "stats", "confirmedAppointments"],
+    });
 }
 
 function printReceipt() {
     if (!receiptData.value?.reference_no) return;
-
     const saleId = receiptSaleId.value;
     if (!saleId) return;
-
-    const url = route("teller.receipt.print", saleId);
-    window.open(url, "_blank", "width=400,height=700,noopener,noreferrer");
+    window.open(
+        route("teller.receipt.print", saleId),
+        "_blank",
+        "width=400,height=700,noopener,noreferrer",
+    );
 }
 
 /* ------------------------------------------------------------------ */
-/* Denomination modal (manual)                                         */
+/* Denomination modal                                                 */
 /* ------------------------------------------------------------------ */
 const showDenominationModal = ref(false);
 const denominationType = ref("cash_in");
@@ -341,7 +436,7 @@ function submitDenomination() {
 }
 
 /* ------------------------------------------------------------------ */
-/* Helpers                                                             */
+/* Helpers                                                            */
 /* ------------------------------------------------------------------ */
 function money(n) {
     return (
@@ -371,11 +466,13 @@ function formatDate(dateStr) {
 
 <template>
     <div class="mx-auto max-w-[1600px] p-3 sm:p-4 lg:p-5">
-        <!-- Top bar -->
+        <!-- ============================================================ -->
+        <!-- HEADER                                                       -->
+        <!-- ============================================================ -->
         <div
-            class="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"
+            class="mb-3 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
         >
-            <div>
+            <div class="min-w-0">
                 <h1 class="text-lg font-bold sm:text-xl">Point of Sale</h1>
                 <p class="text-xs opacity-60">
                     {{ formatDate(stats.business_date) }}
@@ -395,6 +492,7 @@ function formatDate(dateStr) {
                 <button
                     type="button"
                     class="btn btn-xs sm:btn-sm btn-outline"
+                    :disabled="!stats.has_beginning"
                     @click="openDenomination('cash_in')"
                 >
                     Cash In
@@ -402,9 +500,19 @@ function formatDate(dateStr) {
                 <button
                     type="button"
                     class="btn btn-xs sm:btn-sm btn-outline"
+                    :disabled="!stats.has_beginning"
                     @click="openDenomination('cash_out')"
                 >
                     Cash Out
+                </button>
+
+                <button
+                    type="button"
+                    class="btn btn-xs sm:btn-sm btn-outline"
+                    @click="openConfirmedModal"
+                >
+                    <i class="hgi hgi-stroke hgi-rounded hgi-calendar-03"></i>
+                    Confirmed ({{ stats.confirmed_appointments }})
                 </button>
 
                 <Link
@@ -425,12 +533,12 @@ function formatDate(dateStr) {
             </div>
         </div>
 
-        <!-- Stats strip -->
+        <!-- ============================================================ -->
+        <!-- DRAWER SUMMARY                                               -->
+        <!-- ============================================================ -->
         <div class="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-7">
             <div class="rounded-xl bg-base-100/60 p-3">
-                <span class="text-[10px] uppercase opacity-60"
-                    >Today's Sales</span
-                >
+                <span class="text-[10px] uppercase opacity-60">Sales</span>
                 <p class="text-lg font-bold">{{ stats.today_count }}</p>
             </div>
             <div class="rounded-xl bg-base-100/60 p-3">
@@ -446,25 +554,30 @@ function formatDate(dateStr) {
                 </p>
             </div>
             <div class="rounded-xl bg-base-100/60 p-3">
-                <span class="text-[10px] uppercase opacity-60">Cash In</span>
+                <span class="text-[10px] uppercase opacity-60">Cash Sales</span>
                 <p class="text-lg font-bold text-success">
-                    {{ money(stats.cash_in) }}
+                    {{ money(stats.cash_sales) }}
                 </p>
             </div>
             <div class="rounded-xl bg-base-100/60 p-3">
-                <span class="text-[10px] uppercase opacity-60">Cash Out</span>
-                <p class="text-lg font-bold text-error">
-                    {{ money(stats.cash_out) }}
+                <span class="text-[10px] uppercase opacity-60">In / Out</span>
+                <p class="text-sm font-bold">
+                    <span class="text-success"
+                        >+{{ money(stats.cash_in) }}</span
+                    >
+                    <span class="text-error ml-1"
+                        >−{{ money(stats.cash_out) }}</span
+                    >
                 </p>
             </div>
-
             <div class="rounded-xl bg-base-100/60 p-3">
-                <span class="text-[10px] uppercase opacity-60">Drawer</span>
+                <span class="text-[10px] uppercase opacity-60"
+                    >Expected Drawer</span
+                >
                 <p class="text-lg font-bold text-primary">
-                    {{ money(stats.cash_drawer) }}
+                    {{ money(stats.expected_drawer) }}
                 </p>
             </div>
-
             <div class="rounded-xl bg-base-100/60 p-3">
                 <div class="flex items-center justify-between">
                     <span class="text-[10px] uppercase opacity-60"
@@ -486,37 +599,44 @@ function formatDate(dateStr) {
                         Not counted
                     </span>
                 </p>
-                <p v-if="hasDrawerCount" class="text-[10px] opacity-60">
-                    Counted: {{ money(countedAmount) }}
-                </p>
             </div>
         </div>
 
-        <!-- Main split -->
+        <!-- ============================================================ -->
+        <!-- MAIN SPLIT                                                   -->
+        <!-- ============================================================ -->
         <div class="grid grid-cols-1 gap-3 lg:grid-cols-5">
             <!-- LEFT: catalog -->
             <div class="rounded-xl bg-base-100/60 p-3 lg:col-span-3">
-                <!-- Tabs -->
-                <div role="tablist" class="tabs tabs-boxed mb-2 w-fit">
-                    <a
-                        role="tab"
-                        class="tab tab-sm"
-                        :class="{ 'tab-active': tab === 'services' }"
-                        @click="tab = 'services'"
-                    >
-                        Services ({{ services.length }})
-                    </a>
-                    <a
-                        role="tab"
-                        class="tab tab-sm"
-                        :class="{ 'tab-active': tab === 'products' }"
-                        @click="tab = 'products'"
-                    >
-                        Products ({{ products.length }})
-                    </a>
+                <div class="mb-2 flex flex-wrap items-center gap-2">
+                    <div role="tablist" class="tabs tabs-boxed w-fit">
+                        <a
+                            role="tab"
+                            class="tab tab-sm"
+                            :class="{ 'tab-active': tab === 'services' }"
+                            @click="tab = 'services'"
+                        >
+                            Services ({{ services.length }})
+                        </a>
+                        <a
+                            role="tab"
+                            class="tab tab-sm"
+                            :class="{ 'tab-active': tab === 'products' }"
+                            @click="tab = 'products'"
+                        >
+                            Products ({{ products.length }})
+                        </a>
+                        <a
+                            role="tab"
+                            class="tab tab-sm"
+                            :class="{ 'tab-active': tab === 'appointments' }"
+                            @click="tab = 'appointments'"
+                        >
+                            Appointments ({{ confirmedAppointments.length }})
+                        </a>
+                    </div>
                 </div>
 
-                <!-- Search -->
                 <input
                     v-model="search"
                     type="text"
@@ -524,11 +644,13 @@ function formatDate(dateStr) {
                     :placeholder="
                         tab === 'services'
                             ? 'Search services…'
-                            : 'Search products by name or SKU…'
+                            : tab === 'products'
+                              ? 'Search products by name or SKU…'
+                              : 'Search appointments by reference or customer…'
                     "
                 />
 
-                <!-- Services grid -->
+                <!-- Services -->
                 <div
                     v-if="tab === 'services'"
                     class="grid max-h-125 grid-cols-2 gap-2 overflow-y-auto pr-1 sm:grid-cols-3 xl:grid-cols-4"
@@ -554,9 +676,9 @@ function formatDate(dateStr) {
                     </button>
                 </div>
 
-                <!-- Products grid -->
+                <!-- Products -->
                 <div
-                    v-else
+                    v-else-if="tab === 'products'"
                     class="grid max-h-125 grid-cols-2 gap-2 overflow-y-auto pr-1 sm:grid-cols-3 xl:grid-cols-4"
                 >
                     <button
@@ -582,27 +704,87 @@ function formatDate(dateStr) {
                         </span>
                     </button>
                 </div>
+
+                <!-- Appointments -->
+                <div
+                    v-else
+                    class="grid max-h-125 grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2"
+                >
+                    <div
+                        v-for="b in filteredAppointments"
+                        :key="b.id"
+                        class="flex flex-col rounded-lg bg-base-200/50 p-3"
+                    >
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="min-w-0">
+                                <p
+                                    class="text-[10px] uppercase tracking-wider opacity-60"
+                                >
+                                    {{ b.reference_no }}
+                                </p>
+                                <p class="text-xs font-medium truncate">
+                                    {{ b.service_name }}
+                                </p>
+                                <p class="text-[11px] opacity-70 truncate">
+                                    {{ b.full_name }} · {{ b.phone }}
+                                </p>
+                                <p class="text-[11px] opacity-60 mt-1">
+                                    {{ b.booking_date }} · {{ b.time_slot }}
+                                </p>
+                            </div>
+                            <p class="text-xs font-bold text-primary shrink-0">
+                                {{ money(b.service_price) }}
+                            </p>
+                        </div>
+                        <button
+                            type="button"
+                            class="btn btn-xs btn-primary rounded-full mt-2"
+                            @click="addAppointmentToCart(b)"
+                        >
+                            Add to cart
+                        </button>
+                    </div>
+
+                    <div
+                        v-if="!filteredAppointments.length"
+                        class="col-span-full flex h-32 items-center justify-center text-xs opacity-60"
+                    >
+                        No confirmed appointments.
+                    </div>
+                </div>
             </div>
 
             <!-- RIGHT: cart -->
             <div class="rounded-xl bg-base-100/60 p-3 lg:col-span-2">
-                <div class="mb-2 flex items-center justify-between">
+                <div class="mb-2 flex items-center justify-between gap-2">
                     <h2 class="text-sm font-bold">Cart</h2>
-                    <button
-                        v-if="cart.length"
-                        type="button"
-                        class="btn btn-xs btn-ghost text-error"
-                        @click="openClearCartModal"
-                    >
-                        Clear
-                    </button>
+                    <div class="flex items-center gap-1">
+                        <button
+                            type="button"
+                            class="btn btn-xs btn-ghost"
+                            @click="openRecentSalesModal"
+                        >
+                            <i
+                                class="hgi hgi-stroke hgi-rounded hgi-receipt-text"
+                            ></i>
+                            Recent ({{ recentSales.length }})
+                        </button>
+                        <button
+                            v-if="cart.length"
+                            type="button"
+                            class="btn btn-xs btn-ghost text-error"
+                            @click="openClearCartModal"
+                        >
+                            Clear
+                        </button>
+                    </div>
                 </div>
 
                 <div
                     v-if="!cart.length"
                     class="flex h-40 items-center justify-center text-xs opacity-60"
                 >
-                    Cart is empty. Click a service or product.
+                    Cart is empty. Click a service, product, or appointment.
                 </div>
 
                 <div v-else class="max-h-100 space-y-2 overflow-y-auto pr-1">
@@ -616,15 +798,25 @@ function formatDate(dateStr) {
                                 {{ c.name }}
                             </p>
                             <p class="text-[10px] opacity-60">
+                                <span
+                                    v-if="c.booking_id"
+                                    class="badge badge-xs badge-info mr-1"
+                                    >Appointment</span
+                                >
                                 {{
-                                    c.item_type === "service"
-                                        ? "Service"
-                                        : "Product"
+                                    c.booking_id
+                                        ? c.sku
+                                        : c.item_type === "service"
+                                          ? "Service"
+                                          : "Product"
                                 }}
                                 · {{ money(c.price) }} each
                             </p>
                         </div>
-                        <div class="flex items-center gap-1">
+                        <div
+                            v-if="!c.booking_id"
+                            class="flex items-center gap-1"
+                        >
                             <button
                                 class="btn btn-xs btn-ghost"
                                 @click="decrement(c)"
@@ -666,37 +858,159 @@ function formatDate(dateStr) {
                 <button
                     type="button"
                     class="btn btn-primary btn-block mt-3 btn-sm sm:btn-md"
-                    :disabled="!cart.length"
+                    :disabled="!cart.length || !stats.has_beginning"
                     @click="openCheckout"
                 >
                     Checkout ({{ money(subtotal) }})
                 </button>
+                <p
+                    v-if="!stats.has_beginning"
+                    class="text-[10px] text-warning text-center mt-1"
+                >
+                    Open your shift first.
+                </p>
+            </div>
+        </div>
+    </div>
 
-                <!-- Recent sales -->
-                <div v-if="recentSales.length" class="mt-4">
-                    <h3
-                        class="mb-2 text-[11px] font-semibold uppercase opacity-60"
-                    >
-                        Recent Sales
-                    </h3>
-                    <div class="space-y-1">
-                        <button
-                            v-for="s in recentSales"
-                            :key="s.id"
-                            type="button"
-                            class="flex w-full items-center justify-between rounded bg-base-200/40 px-2 py-1 text-left text-[11px] hover:bg-base-300/60"
-                            @click="openReceipt(s.id)"
+    <!-- =============================== Confirmed Appointments Modal =============================== -->
+    <dialog class="modal" :class="{ 'modal-open': showConfirmedModal }">
+        <div
+            class="modal-box w-11/12 max-w-2xl p-4 sm:p-6 max-h-[90vh] overflow-y-auto"
+        >
+            <div class="flex items-center justify-between mb-1">
+                <h3 class="text-sm font-bold">Confirmed Appointments</h3>
+                <button
+                    type="button"
+                    class="btn btn-xs btn-circle btn-ghost"
+                    @click="closeConfirmedModal"
+                >
+                    ✕
+                </button>
+            </div>
+            <div class="divider my-1"></div>
+
+            <div
+                v-if="!confirmedAppointments.length"
+                class="flex flex-col items-center justify-center py-10 text-center"
+            >
+                <i
+                    class="hgi hgi-stroke hgi-rounded hgi-calendar-x text-3xl opacity-40"
+                ></i>
+                <p class="mt-2 text-sm font-medium">
+                    No confirmed appointments
+                </p>
+                <p class="text-xs opacity-60">
+                    Check back once a customer books.
+                </p>
+            </div>
+
+            <div v-else class="space-y-2">
+                <div
+                    v-for="b in confirmedAppointments"
+                    :key="b.id"
+                    class="flex flex-col gap-2 rounded-lg bg-base-200/40 p-3 sm:flex-row sm:items-center sm:justify-between"
+                >
+                    <div class="min-w-0">
+                        <p
+                            class="text-[10px] uppercase tracking-wider opacity-60"
                         >
-                            <span class="truncate">{{ s.reference_no }}</span>
-                            <span class="ml-2 font-semibold">{{
-                                money(s.total)
-                            }}</span>
+                            {{ b.reference_no }}
+                        </p>
+                        <p class="text-sm font-medium truncate">
+                            {{ b.service_name }}
+                        </p>
+                        <p class="text-xs opacity-70 truncate">
+                            {{ b.full_name }} · {{ b.phone }}
+                        </p>
+                        <p class="text-xs opacity-60 mt-0.5">
+                            {{ b.booking_date }} · {{ b.time_slot }}
+                        </p>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                        <span class="text-sm font-bold text-primary">{{
+                            money(b.service_price)
+                        }}</span>
+                        <button
+                            type="button"
+                            class="btn btn-xs btn-primary rounded-full"
+                            @click="addAppointmentToCart(b)"
+                        >
+                            Add to cart
                         </button>
                     </div>
                 </div>
             </div>
         </div>
-    </div>
+
+        <form method="dialog" class="modal-backdrop">
+            <button @click="closeConfirmedModal">close</button>
+        </form>
+    </dialog>
+
+    <!-- =============================== Recent Sales Modal =============================== -->
+    <dialog class="modal" :class="{ 'modal-open': showRecentSalesModal }">
+        <div
+            class="modal-box w-11/12 max-w-lg p-4 sm:p-6 max-h-[90vh] overflow-y-auto"
+        >
+            <div class="flex items-center justify-between mb-1">
+                <h3 class="text-sm font-bold">Recent Sales</h3>
+                <button
+                    type="button"
+                    class="btn btn-xs btn-circle btn-ghost"
+                    @click="closeRecentSalesModal"
+                >
+                    ✕
+                </button>
+            </div>
+            <div class="divider my-1"></div>
+
+            <div
+                v-if="!recentSales.length"
+                class="flex flex-col items-center justify-center py-10 text-center"
+            >
+                <i
+                    class="hgi hgi-stroke hgi-rounded hgi-receipt-text text-3xl opacity-40"
+                ></i>
+                <p class="mt-2 text-sm font-medium">No sales yet today</p>
+                <p class="text-xs opacity-60">
+                    Completed sales will appear here.
+                </p>
+            </div>
+
+            <div v-else class="space-y-2">
+                <button
+                    v-for="s in recentSales"
+                    :key="s.id"
+                    type="button"
+                    class="flex w-full items-center justify-between gap-3 rounded-lg bg-base-200/40 px-3 py-2 text-left hover:bg-base-300/60 transition-colors"
+                    @click="
+                        openReceipt(s.id);
+                        closeRecentSalesModal();
+                    "
+                >
+                    <div class="min-w-0 flex-1">
+                        <p class="truncate text-sm font-medium">
+                            {{ s.reference_no }}
+                        </p>
+                        <p class="text-[11px] opacity-60">
+                            {{ s.created_at }} ·
+                            <span class="capitalize">{{
+                                s.payment_method
+                            }}</span>
+                        </p>
+                    </div>
+                    <span class="shrink-0 text-sm font-bold text-primary">
+                        {{ money(s.total) }}
+                    </span>
+                </button>
+            </div>
+        </div>
+
+        <form method="dialog" class="modal-backdrop">
+            <button @click="closeRecentSalesModal">close</button>
+        </form>
+    </dialog>
 
     <!-- =============================== Checkout Modal =============================== -->
     <dialog class="modal" :class="{ 'modal-open': showCheckout }">
@@ -724,12 +1038,12 @@ function formatDate(dateStr) {
                             :key="c.key"
                             class="flex justify-between text-[11px]"
                         >
-                            <span class="truncate">
-                                {{ c.quantity }}× {{ c.name }}
-                            </span>
-                            <span class="ml-2 font-semibold">
-                                {{ money(c.price * c.quantity) }}
-                            </span>
+                            <span class="truncate"
+                                >{{ c.quantity }}× {{ c.name }}</span
+                            >
+                            <span class="ml-2 font-semibold">{{
+                                money(c.price * c.quantity)
+                            }}</span>
                         </div>
                     </div>
                     <div
@@ -742,11 +1056,9 @@ function formatDate(dateStr) {
 
                 <div class="grid grid-cols-2 gap-3">
                     <div class="form-control">
-                        <label class="label py-0.5"
-                            ><span class="label-text text-xs"
-                                >Discount (₱)</span
-                            ></label
-                        >
+                        <label class="label py-0.5">
+                            <span class="label-text text-xs">Discount (₱)</span>
+                        </label>
                         <input
                             v-model.number="discount"
                             type="number"
@@ -757,11 +1069,11 @@ function formatDate(dateStr) {
                     </div>
 
                     <div class="form-control">
-                        <label class="label py-0.5"
-                            ><span class="label-text text-xs"
+                        <label class="label py-0.5">
+                            <span class="label-text text-xs"
                                 >Payment Method</span
-                            ></label
-                        >
+                            >
+                        </label>
                         <select
                             v-model="paymentMethod"
                             class="select select-sm select-bordered w-full text-xs"
@@ -786,11 +1098,11 @@ function formatDate(dateStr) {
                 <!-- Cash payment -->
                 <div v-if="paymentMethod === 'cash'">
                     <div class="form-control">
-                        <label class="label py-0.5"
-                            ><span class="label-text text-xs"
+                        <label class="label py-0.5">
+                            <span class="label-text text-xs"
                                 >Amount Paid (₱)</span
-                            ></label
-                        >
+                            >
+                        </label>
                         <input
                             v-model.number="amountPaid"
                             type="number"
@@ -800,7 +1112,6 @@ function formatDate(dateStr) {
                         />
                     </div>
 
-                    <!-- Quick cash buttons -->
                     <div class="mt-2 flex flex-wrap gap-1">
                         <button
                             type="button"
@@ -841,7 +1152,6 @@ function formatDate(dateStr) {
                         }}</span>
                     </div>
 
-                    <!-- Denomination toggle -->
                     <div class="mt-3">
                         <label class="flex cursor-pointer items-center gap-2">
                             <input
@@ -862,12 +1172,11 @@ function formatDate(dateStr) {
                                     :key="d"
                                     class="form-control"
                                 >
-                                    <label class="label py-0"
-                                        ><span
-                                            class="label-text-alt text-[10px]"
+                                    <label class="label py-0">
+                                        <span class="label-text-alt text-[10px]"
                                             >₱{{ d }}</span
-                                        ></label
-                                    >
+                                        >
+                                    </label>
                                     <input
                                         v-model.number="denominationInputs[d]"
                                         type="number"
@@ -893,7 +1202,6 @@ function formatDate(dateStr) {
                     </div>
                 </div>
 
-                <!-- Non-cash: assume amount paid equals total -->
                 <div v-else>
                     <div class="rounded-lg bg-base-200/40 px-3 py-2 text-xs">
                         Non-cash payment — amount paid is assumed equal to the
@@ -902,11 +1210,9 @@ function formatDate(dateStr) {
                 </div>
 
                 <div class="form-control">
-                    <label class="label py-0.5"
-                        ><span class="label-text text-xs"
-                            >Notes (optional)</span
-                        ></label
-                    >
+                    <label class="label py-0.5">
+                        <span class="label-text text-xs">Notes (optional)</span>
+                    </label>
                     <input
                         v-model="notes"
                         type="text"
@@ -961,18 +1267,18 @@ function formatDate(dateStr) {
 
                 <div class="space-y-0.5 text-[10px]">
                     <div class="flex justify-between">
-                        <span>Ref:</span
-                        ><span class="font-semibold">{{
+                        <span>Ref:</span>
+                        <span class="font-semibold">{{
                             receiptData.reference_no
                         }}</span>
                     </div>
                     <div class="flex justify-between">
-                        <span>Date:</span
-                        ><span>{{ receiptData.business_date }}</span>
+                        <span>Date:</span>
+                        <span>{{ receiptData.business_date }}</span>
                     </div>
                     <div class="flex justify-between">
-                        <span>Cashier:</span
-                        ><span>{{ receiptData.cashier.name }}</span>
+                        <span>Cashier:</span>
+                        <span>{{ receiptData.cashier.name }}</span>
                     </div>
                 </div>
 
@@ -1001,27 +1307,27 @@ function formatDate(dateStr) {
 
                 <div class="space-y-1 text-[11px]">
                     <div class="flex justify-between">
-                        <span>Subtotal</span
-                        ><span>{{ money(receiptData.subtotal) }}</span>
+                        <span>Subtotal</span>
+                        <span>{{ money(receiptData.subtotal) }}</span>
                     </div>
                     <div
                         v-if="receiptData.discount > 0"
                         class="flex justify-between"
                     >
-                        <span>Discount</span
-                        ><span>-{{ money(receiptData.discount) }}</span>
+                        <span>Discount</span>
+                        <span>-{{ money(receiptData.discount) }}</span>
                     </div>
                     <div class="flex justify-between text-sm font-bold">
-                        <span>TOTAL</span
-                        ><span>{{ money(receiptData.total) }}</span>
+                        <span>TOTAL</span>
+                        <span>{{ money(receiptData.total) }}</span>
                     </div>
                     <div class="flex justify-between">
-                        <span>Paid</span
-                        ><span>{{ money(receiptData.amount_paid) }}</span>
+                        <span>Paid</span>
+                        <span>{{ money(receiptData.amount_paid) }}</span>
                     </div>
                     <div class="flex justify-between">
-                        <span>Change</span
-                        ><span>{{ money(receiptData.change_due) }}</span>
+                        <span>Change</span>
+                        <span>{{ money(receiptData.change_due) }}</span>
                     </div>
                 </div>
 
@@ -1081,11 +1387,9 @@ function formatDate(dateStr) {
 
             <div class="grid grid-cols-3 gap-2">
                 <div v-for="d in denominations" :key="d" class="form-control">
-                    <label class="label py-0"
-                        ><span class="label-text-alt text-[10px]"
-                            >₱{{ d }}</span
-                        ></label
-                    >
+                    <label class="label py-0">
+                        <span class="label-text-alt text-[10px]">₱{{ d }}</span>
+                    </label>
                     <input
                         v-model.number="manualDenomination[d]"
                         type="number"
@@ -1142,17 +1446,9 @@ function formatDate(dateStr) {
                 <div
                     class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-warning/10 text-warning"
                 >
-                    <svg
-                        class="h-5 w-5"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                    >
-                        <path
-                            d="M12 9v4M12 17h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"
-                        />
-                    </svg>
+                    <i
+                        class="hgi hgi-stroke hgi-rounded hgi-alert-02 text-xl"
+                    ></i>
                 </div>
 
                 <div class="flex-1">

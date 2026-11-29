@@ -12,10 +12,13 @@ use App\Http\Controllers\Manage\BookingController;
 use App\Http\Controllers\Manage\InventoryController;
 use App\Http\Controllers\Manage\ScheduleController;
 use App\Http\Controllers\Manage\ServiceController;
+use App\Http\Controllers\Notification\NotificationController;
+use App\Http\Controllers\Reports\ReportController;
 use App\Http\Controllers\Teller\TellerController;
 use App\Http\Controllers\Teller\TellerReportController;
 use App\Http\Controllers\Website\AuthWebController;
 use App\Http\Controllers\Website\HomeWebController;
+use App\Http\Controllers\Website\ProfileWebController;
 use App\Http\Controllers\Website\RegisterWebController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -113,6 +116,11 @@ Route::middleware('auth')->group(function () {
         Route::controller(InventoryController::class)->group(function () {
             Route::post('/manage/inventory', 'store')->name('manage.inventory.store');
         });
+
+        // Report Controller
+        Route::controller(ReportController::class)->group(function () {
+            Route::get('/reports/sales', 'sales')->name('report.sales.index');
+        });
     });
 
     // Staff Access Routes
@@ -134,13 +142,6 @@ Route::middleware('auth')->group(function () {
             Route::get('/cashier/teller/receipt/{sale}', 'receipt')->name('teller.receipt');
             Route::get('/cashier/teller/receipt/{sale}/print', 'printReceipt')->name('teller.receipt.print');
             Route::post('/cashier/teller/denomination', 'denomination')->name('teller.denomination');
-        });
-
-        // Teller Report Controller
-        Route::controller(TellerReportController::class)->group(function () {
-            Route::get('/cashier/teller/report', 'index')->name('teller.report.index');
-            Route::get('/cashier/teller/report/{businessDate}', 'show')->name('teller.report.show');
-            Route::get('/cashier/teller/report/{businessDate}/print', 'print')->name('teller.report.print');
         });
     });
 
@@ -166,6 +167,22 @@ Route::middleware('auth')->group(function () {
             Route::get('/manage/booking', 'index')->name('manage.booking.index');
             Route::patch('/manage/booking/{booking}/status', 'updateStatus')->name('manage.booking.status');
         });
+
+        // Report Page Controller
+        Route::controller(ReportController::class)->group(function () {
+            Route::get('/reports', 'index')->name('report.view.index');
+            Route::get('/reports/inventory', 'inventory')->name('report.inventory.index');
+        });
+
+        // Teller Report Controller
+        Route::controller(TellerReportController::class)->group(function () {
+            Route::get('/cashier/teller/report', 'index')->name('teller.report.index');
+            Route::get('/cashier/teller/report/{businessDate}', 'show')->name('teller.report.show');
+            Route::get('/cashier/teller/report/{businessDate}/print', 'print')->name('teller.report.print');
+        });
+
+        Route::get('/manage/notifications', [NotificationController::class, 'index'])
+            ->name('manage.notifications');
     });
 
     // Website Appointment Booking Routes
@@ -178,5 +195,10 @@ Route::middleware('auth')->group(function () {
             Route::get('/mi-bella-la-vida/view-appointment-history', 'index')->name('appointment.history.index');
         });
 
+        // Profile Web Controller
+        Route::controller(ProfileWebController::class)->group(function () {
+            Route::get('/mi-bella-la-vida/view-profile', 'index')->name('profile.web.index');
+            Route::patch('/mi-bella-la-vida/view-profile', 'update')->name('profile.web.update');
+        });
     });
 });

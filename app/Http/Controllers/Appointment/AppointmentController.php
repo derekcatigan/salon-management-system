@@ -9,6 +9,7 @@ use App\Http\Requests\Website\StoreBookingRequest;
 use App\Models\Booking;
 use App\Models\BookingSchedule;
 use App\Models\Service;
+use Carbon\Carbon;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
@@ -22,11 +23,13 @@ class AppointmentController extends Controller
         $from = now()->toDateString();
         $to = now()->addDays(60)->toDateString();
 
+        // Return ALL services (active + inactive) so the customer can see
+        // what exists. Inactive ones are flagged and disabled in the UI.
         $services = Service::query()
-            ->active()
+            ->orderByDesc('status')      // active first
             ->orderBy('category')
             ->orderBy('name')
-            ->get(['id', 'name', 'category', 'price', 'duration_minutes', 'description'])
+            ->get(['id', 'name', 'category', 'price', 'duration_minutes', 'description', 'status'])
             ->map(fn ($s) => [
                 'id' => $s->id,
                 'name' => $s->name,
@@ -34,6 +37,7 @@ class AppointmentController extends Controller
                 'price' => (float) $s->price,
                 'duration' => $s->duration_minutes,
                 'description' => $s->description,
+                'is_active' => $s->status === 'active',
             ]);
 
         $categories = collect(['all'])
@@ -72,6 +76,7 @@ class AppointmentController extends Controller
             'timeSlots' => ScheduleController::TIME_SLOTS,
             'availability' => ScheduleController::availabilityMap($from, $to),
             'isAuthenticated' => $user !== null,
+            'slotMeta' => ScheduleController::slotMetaMap($from, $to),
             'defaults' => $defaults,
         ]);
     }
@@ -88,34 +93,44 @@ class AppointmentController extends Controller
                 ->withInput();
         }
 
-        // BookingSchedule uses `date` + `time_slot` (not booking_date)
-        $blocked = BookingSchedule::query()
-            ->whereDate('date', $data['booking_date'])
-            ->where('time_slot', $data['time_slot'])
-            ->where('is_available', false)
-            ->exists();
-
-        if ($blocked) {
+        // Server-side guard: reject past date+time (protects against
+        // forged requests and clock drift between client and server).
+        if ($this->isPastSlot($data['booking_date'], $data['time_slot'])) {
             return back()
-                ->withErrors(['time_slot' => 'That time slot has just been taken. Please pick another.'])
+                ->withErrors(['time_slot' => 'That time slot has already passed. Please choose another.'])
                 ->withInput();
         }
 
         try {
             $booking = DB::transaction(function () use ($user, $service, $data) {
-                BookingSchedule::updateOrCreate(
-                    [
-                        'date' => $data['booking_date'],
-                        'time_slot' => $data['time_slot'],
-                    ],
-                    [
-                        'is_available' => false,
-                        'note' => 'Booked via website',
-                        'updated_by' => $user->id,
-                    ]
-                );
+                $schedule = BookingSchedule::query()
+                    ->whereDate('date', $data['booking_date'])
+                    ->where('time_slot', $data['time_slot'])
+                    ->lockForUpdate()
+                    ->first();
 
-                return Booking::create([
+                $max = $schedule?->max_bookings ?? ScheduleController::DEFAULT_MAX_BOOKINGS;
+                $blocked = $schedule && ! $schedule->is_available;
+
+                $activeCount = Booking::query()
+                    ->whereDate('booking_date', $data['booking_date'])
+                    ->where('time_slot', $data['time_slot'])
+                    ->whereIn('status', [
+                        BookingStatusEnum::Pending->value,
+                        BookingStatusEnum::Confirmed->value,
+                        BookingStatusEnum::Completed->value,
+                    ])
+                    ->count();
+
+                if ($blocked) {
+                    throw new \RuntimeException('This time slot is not available.');
+                }
+
+                if ($activeCount >= $max) {
+                    throw new \RuntimeException('This time slot is fully booked.');
+                }
+
+                $booking = Booking::create([
                     'reference_no' => Booking::generateReference($data['booking_date']),
                     'customer_id' => $user->id,
                     'service_id' => $service->id,
@@ -131,15 +146,51 @@ class AppointmentController extends Controller
                     'notes' => $data['notes'] ?? null,
                     'status' => BookingStatusEnum::Pending,
                 ]);
+
+                BookingSchedule::updateOrCreate(
+                    ['date' => $data['booking_date'], 'time_slot' => $data['time_slot']],
+                    [
+                        'is_available' => true,
+                        'max_bookings' => $max,
+                        'updated_by' => $user->id,
+                    ]
+                );
+
+                return $booking;
             });
+        } catch (\RuntimeException $e) {
+            return back()
+                ->withErrors(['time_slot' => $e->getMessage()])
+                ->withInput();
         } catch (UniqueConstraintViolationException $e) {
             return back()
-                ->withErrors(['time_slot' => 'That time slot was just booked by someone else. Please choose another.'])
+                ->withErrors(['time_slot' => 'That time slot was just booked. Please choose another.'])
                 ->withInput();
         }
 
         return redirect()
             ->route('appointment.web.index')
             ->with('success', "Your appointment is booked! Reference: {$booking->reference_no}");
+    }
+
+    /**
+     * True when the date+slot is strictly before "now" in the app timezone.
+     * Slots on future dates always return false.
+     */
+    private function isPastSlot(string $date, string $slot): bool
+    {
+        // Parse "09:00 AM" / "01:00 PM" into a Carbon instance on that date
+        try {
+            $slotTime = Carbon::createFromFormat(
+                'Y-m-d h:i A',
+                trim($date.' '.$slot),
+                config('app.timezone'),
+            );
+        } catch (\Throwable $e) {
+            // Unparseable slot — don't block, let the DB/schedule handle it
+            return false;
+        }
+
+        return $slotTime->isPast();
     }
 }

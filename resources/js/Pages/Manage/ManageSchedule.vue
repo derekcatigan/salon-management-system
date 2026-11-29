@@ -12,11 +12,11 @@ const props = defineProps({
     timeSlots: Array,
     dayMap: Object,
     takenPerDay: Object,
+    defaultMaxBookings: { type: Number, default: 1 },
 });
 
 const page = usePage();
 
-/* Month navigation */
 const goToMonth = (offset) => {
     const [y, m] = props.month.split("-").map(Number);
     const d = new Date(y, m - 1 + offset, 1);
@@ -35,24 +35,16 @@ const selectDate = (date) => {
     );
 };
 
-/* Build a grid of days for the month */
 const calendarDays = computed(() => {
     const [y, m] = props.month.split("-").map(Number);
     const first = new Date(y, m - 1, 1);
     const last = new Date(y, m, 0);
-    const startWeekday = first.getDay(); // 0=Sun
+    const startWeekday = first.getDay();
     const days = [];
-
-    // Leading blanks
     for (let i = 0; i < startWeekday; i++) days.push(null);
-
     for (let d = 1; d <= last.getDate(); d++) {
         const iso = `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-        days.push({
-            day: d,
-            iso,
-            taken: props.takenPerDay[iso] ?? 0,
-        });
+        days.push({ day: d, iso, taken: props.takenPerDay[iso] ?? 0 });
     }
     return days;
 });
@@ -65,42 +57,87 @@ const monthLabel = computed(() => {
     });
 });
 
-/* Slot state for the selected date */
 const slotState = computed(() => {
     const map = props.dayMap[props.selectedDate] ?? {};
     return props.timeSlots.map((slot) => ({
         slot,
         is_available: map[slot]?.is_available ?? true,
+        max_bookings: map[slot]?.max_bookings ?? props.defaultMaxBookings,
+        booked: map[slot]?.booked ?? 0,
+        remaining: map[slot]?.remaining ?? props.defaultMaxBookings,
         note: map[slot]?.note ?? "",
     }));
 });
 
-/* Toggle one slot */
+/* Toggle a slot */
 const toggleForm = useForm({
     date: "",
     time_slot: "",
     is_available: true,
+    max_bookings: 1,
     note: null,
 });
 
-const toggleSlot = (slot, currentAvailable) => {
+const toggleSlot = (slot, currentAvailable, maxBookings) => {
     toggleForm.date = props.selectedDate;
     toggleForm.time_slot = slot;
     toggleForm.is_available = !currentAvailable;
-    toggleForm.post(route("manage.schedule.toggle"), {
-        preserveScroll: true,
-        onSuccess: () => {
-            // no extra work; server re-renders the props
-        },
-    });
+    toggleForm.max_bookings = maxBookings;
+    toggleForm.post(route("manage.schedule.toggle"), { preserveScroll: true });
 };
 
-/* Open/close all slots for the day */
-const bulkForm = useForm({ date: "", is_available: true });
+/* Change max bookings inline (without flipping availability) */
+const updateMax = (slot, newMax, currentAvailable) => {
+    const clamped = Math.max(1, Math.min(50, Number(newMax) || 1));
+    toggleForm.date = props.selectedDate;
+    toggleForm.time_slot = slot;
+    toggleForm.is_available = currentAvailable;
+    toggleForm.max_bookings = clamped;
+    toggleForm.post(route("manage.schedule.toggle"), { preserveScroll: true });
+};
+
+/* ------------------------------------------------------------------ */
+/* Bulk update — availability + max_bookings for the whole day        */
+/* ------------------------------------------------------------------ */
+const bulkForm = useForm({
+    date: "",
+    is_available: true,
+    max_bookings: 1,
+});
+
+/* Local value for the "Max per slot" input in the bulk controls */
+const bulkMax = ref(props.defaultMaxBookings);
+
+/* Keep the bulk input in sync when the day changes */
+watch(
+    () => props.selectedDate,
+    () => {
+        // Use the most common max for the day, or fall back to the default
+        const slots = Object.values(props.dayMap[props.selectedDate] ?? {});
+        if (slots.length) {
+            const counts = {};
+            slots.forEach((s) => {
+                const m = s.max_bookings ?? props.defaultMaxBookings;
+                counts[m] = (counts[m] || 0) + 1;
+            });
+            const mostCommon = Object.entries(counts).sort(
+                (a, b) => b[1] - a[1],
+            )[0][0];
+            bulkMax.value = Number(mostCommon);
+        } else {
+            bulkMax.value = props.defaultMaxBookings;
+        }
+    },
+    { immediate: true },
+);
 
 const bulkToggle = (isAvailable) => {
+    const clamped = Math.max(1, Math.min(50, Number(bulkMax.value) || 1));
+    bulkMax.value = clamped;
+
     bulkForm.date = props.selectedDate;
     bulkForm.is_available = isAvailable;
+    bulkForm.max_bookings = clamped;
     bulkForm.post(route("manage.schedule.bulk"), { preserveScroll: true });
 };
 
@@ -234,7 +271,29 @@ const selectedDateLabel = computed(() => {
                                     {{ selectedDateLabel }}
                                 </h2>
                             </div>
-                            <div class="flex items-center gap-2">
+                            <!-- Bulk controls -->
+                            <div
+                                class="flex flex-wrap items-center justify-end gap-2"
+                            >
+                                <div
+                                    class="flex items-center gap-2 bg-base-200/60 border border-base-300/60 rounded-full pl-3 pr-1 py-1"
+                                >
+                                    <label
+                                        class="text-xs uppercase tracking-widest opacity-70 font-medium whitespace-nowrap"
+                                    >
+                                        Max / slot
+                                    </label>
+                                    <input
+                                        v-model.number="bulkMax"
+                                        type="number"
+                                        min="1"
+                                        max="50"
+                                        step="1"
+                                        class="input input-xs input-bordered w-16 rounded-full text-center"
+                                        :disabled="bulkForm.processing"
+                                    />
+                                </div>
+
                                 <button
                                     type="button"
                                     class="btn btn-sm rounded-full btn-success"
@@ -262,54 +321,99 @@ const selectedDateLabel = computed(() => {
 
                         <!-- Slot grid -->
                         <div
-                            class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2"
+                            class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-2 xl:grid-cols-3 gap-2"
                         >
-                            <button
+                            <div
                                 v-for="s in slotState"
                                 :key="s.slot"
-                                type="button"
-                                class="group relative rounded-xl border px-3 py-3 text-left transition-all"
+                                class="rounded-xl border p-3 space-y-2 transition-all"
                                 :class="
                                     s.is_available
-                                        ? 'bg-success/10 border-success/30 hover:bg-success/20'
-                                        : 'bg-error/10 border-error/30 hover:bg-error/20'
+                                        ? s.remaining > 0
+                                            ? 'bg-success/10 border-success/30'
+                                            : 'bg-warning/10 border-warning/40'
+                                        : 'bg-error/10 border-error/30'
                                 "
-                                :disabled="toggleForm.processing"
-                                @click="toggleSlot(s.slot, s.is_available)"
                             >
                                 <div
                                     class="flex items-center justify-between gap-2"
                                 >
-                                    <span class="font-semibold text-sm">
-                                        {{ s.slot }}
+                                    <span class="font-semibold text-sm">{{
+                                        s.slot
+                                    }}</span>
+                                    <span
+                                        class="badge badge-sm rounded-full font-medium"
+                                        :class="
+                                            s.is_available
+                                                ? s.remaining > 0
+                                                    ? 'badge-success'
+                                                    : 'badge-warning'
+                                                : 'badge-error'
+                                        "
+                                    >
+                                        {{ s.remaining }} / {{ s.max_bookings }}
                                     </span>
+                                </div>
+
+                                <!-- Availability toggle -->
+                                <button
+                                    type="button"
+                                    class="w-full text-left text-xs font-medium flex items-center gap-1.5 rounded-lg px-2 py-1.5 border"
+                                    :class="
+                                        s.is_available
+                                            ? 'bg-success/10 border-success/30 text-success'
+                                            : 'bg-error/10 border-error/30 text-error'
+                                    "
+                                    :disabled="toggleForm.processing"
+                                    @click="
+                                        toggleSlot(
+                                            s.slot,
+                                            s.is_available,
+                                            s.max_bookings,
+                                        )
+                                    "
+                                >
                                     <i
                                         :class="
                                             s.is_available
-                                                ? 'hgi hgi-stroke hgi-rounded hgi-checkmark-circle-02 text-success'
-                                                : 'hgi hgi-stroke hgi-rounded hgi-cancel-circle text-error'
+                                                ? 'hgi hgi-stroke hgi-rounded hgi-checkmark-circle-02'
+                                                : 'hgi hgi-stroke hgi-rounded hgi-cancel-circle'
                                         "
                                     ></i>
-                                </div>
-                                <p
-                                    class="text-xs mt-1 font-medium"
-                                    :class="
-                                        s.is_available
-                                            ? 'text-success'
-                                            : 'text-error'
-                                    "
-                                >
                                     {{
                                         s.is_available ? "Available" : "Blocked"
                                     }}
-                                </p>
-                            </button>
+                                </button>
+
+                                <!-- Max bookings input -->
+                                <div class="flex items-center gap-2">
+                                    <label class="text-xs opacity-60 shrink-0"
+                                        >Max</label
+                                    >
+                                    <input
+                                        type="number"
+                                        min="1"
+                                        max="50"
+                                        step="1"
+                                        :value="s.max_bookings"
+                                        :disabled="toggleForm.processing"
+                                        class="input input-bordered input-xs w-full rounded-lg"
+                                        @change="
+                                            updateMax(
+                                                s.slot,
+                                                $event.target.value,
+                                                s.is_available,
+                                            )
+                                        "
+                                    />
+                                </div>
+                            </div>
                         </div>
 
                         <p class="text-xs opacity-60 mt-1">
-                            Click a slot to toggle between available and
-                            blocked. Customers only see and pick available
-                            slots.
+                            Click a slot to toggle availability. Change the
+                            <strong>Max</strong> field to allow multiple
+                            customers per slot. The badge shows booked / max.
                         </p>
                     </div>
                 </div>

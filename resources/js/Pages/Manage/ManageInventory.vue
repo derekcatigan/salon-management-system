@@ -25,6 +25,7 @@ const category = ref(props.filters.category ?? "All");
 const stockFilter = ref(props.filters.stock ?? "all");
 const sort = ref(props.filters.sort ?? "name");
 const dir = ref(props.filters.dir ?? "asc");
+const sellableFilter = ref(props.filters.sellable ?? "all");
 
 let debounce = null;
 function applyFilters() {
@@ -37,6 +38,10 @@ function applyFilters() {
                 category: category.value !== "All" ? category.value : undefined,
                 stock:
                     stockFilter.value !== "all" ? stockFilter.value : undefined,
+                sellable:
+                    sellableFilter.value !== "all"
+                        ? sellableFilter.value
+                        : undefined,
                 sort: sort.value,
                 dir: dir.value,
             },
@@ -45,7 +50,7 @@ function applyFilters() {
     }, 300);
 }
 
-watch([search, category, stockFilter], applyFilters);
+watch([search, category, stockFilter, sellableFilter], applyFilters);
 
 function toggleSort(field) {
     if (sort.value === field) {
@@ -73,6 +78,7 @@ const form = useForm({
     cost: 0,
     stock: 0,
     reorder_level: 10,
+    sellable: true,
     unit: "pc",
     description: "",
 });
@@ -96,6 +102,7 @@ function openEditModal(product) {
     form.cost = product.cost;
     form.stock = product.stock;
     form.reorder_level = product.reorder_level;
+    form.sellable = product.sellable ?? true;
     form.unit = product.unit;
     form.description = product.description ?? "";
     form.clearErrors();
@@ -445,6 +452,15 @@ const paginationLinks = computed(() => {
                     </select>
 
                     <select
+                        v-model="sellableFilter"
+                        class="select select-sm select-bordered text-xs"
+                    >
+                        <option value="all">All Products</option>
+                        <option value="yes">Sellable Only</option>
+                        <option value="no">Non-Sellable Only</option>
+                    </select>
+
+                    <select
                         v-model="sort"
                         class="select select-sm select-bordered text-xs"
                         @change="applyFilters"
@@ -511,9 +527,17 @@ const paginationLinks = computed(() => {
                         {{ p.sku }}
                         <span v-if="p.brand"> · {{ p.brand }}</span>
                     </p>
-                    <span class="mt-2 inline-block badge badge-ghost badge-sm">
-                        {{ p.category }}
-                    </span>
+                    <div class="mt-2 flex flex-wrap gap-1">
+                        <span class="badge badge-ghost badge-sm">
+                            {{ p.category }}
+                        </span>
+                        <span
+                            v-if="!p.sellable"
+                            class="badge badge-ghost badge-sm"
+                        >
+                            Not sellable
+                        </span>
+                    </div>
                 </div>
 
                 <div class="mt-3">
@@ -891,6 +915,27 @@ const paginationLinks = computed(() => {
                         <span class="label-text-alt text-[10px] text-error">{{
                             form.errors.reorder_level
                         }}</span>
+                    </label>
+                </div>
+
+                <div class="form-control sm:col-span-2">
+                    <label
+                        class="label cursor-pointer justify-start gap-3 py-1"
+                    >
+                        <input
+                            v-model="form.sellable"
+                            type="checkbox"
+                            class="toggle toggle-success toggle-sm"
+                        />
+                        <div>
+                            <span class="label-text text-xs font-medium">
+                                Available for sale in POS
+                            </span>
+                            <p class="text-[10px] opacity-60">
+                                Uncheck for back-bar supplies, disposables, or
+                                items not for sale.
+                            </p>
+                        </div>
                     </label>
                 </div>
 
