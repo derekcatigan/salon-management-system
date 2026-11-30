@@ -56,7 +56,7 @@ class TellerController extends Controller
             ]);
 
         /* ------------------------------------------------------------------ */
-        /* Confirmed appointments for today / upcoming */
+        /* Confirmed appointments */
         /* ------------------------------------------------------------------ */
         $confirmed = Booking::query()
             ->where('status', BookingStatusEnum::Confirmed->value)
@@ -113,13 +113,7 @@ class TellerController extends Controller
             ->first();
 
         $cashBeginning = (float) ($beginning->amount ?? 0);
-
-        // Cash sales that landed in the drawer today
-        $cashSales = (float) $todaySales
-            ->where('payment_method', 'cash')
-            ->sum('total');
-
-        // Expected drawer uses cash beginning + cash in - cash out + cash sales
+        $cashSales = (float) $todaySales->where('payment_method', 'cash')->sum('total');
         $expectedDrawer = $cashBeginning + $cashIn - $cashOut + $cashSales;
 
         $countedAmount = $drawerCount ? (float) $drawerCount->amount : null;
@@ -157,11 +151,15 @@ class TellerController extends Controller
 
     public function checkout(Request $request)
     {
+        /* ------------------------------------------------------------------ */
+        /* 1. Validate */
+        /* ------------------------------------------------------------------ */
+        /* items is now OPTIONAL — appointments alone are a valid sale. */
         $data = $request->validate([
-            'items' => ['required', 'array', 'min:1'],
-            'items.*.item_type' => ['required', 'in:service,product'],
-            'items.*.item_id' => ['required', 'uuid'],
-            'items.*.quantity' => ['required', 'integer', 'min:1', 'max:1000'],
+            'items' => ['nullable', 'array'],
+            'items.*.item_type' => ['required_with:items', 'in:service,product'],
+            'items.*.item_id' => ['required_with:items', 'uuid'],
+            'items.*.quantity' => ['required_with:items', 'integer', 'min:1', 'max:1000'],
 
             'booking_ids' => ['nullable', 'array'],
             'booking_ids.*' => ['nullable', 'uuid', 'exists:bookings,id'],
@@ -175,6 +173,16 @@ class TellerController extends Controller
             'denomination.*' => ['nullable', 'integer', 'min:0'],
         ]);
 
+        /* 2. At least one item OR one booking must be present */
+        $hasItems = ! empty($data['items']);
+        $hasBookings = ! empty($data['booking_ids']);
+
+        if (! $hasItems && ! $hasBookings) {
+            throw ValidationException::withMessages([
+                'items' => 'Add at least one product, service, or appointment to the cart.',
+            ]);
+        }
+
         try {
             DB::beginTransaction();
 
@@ -183,7 +191,10 @@ class TellerController extends Controller
             $resolved = [];
             $subtotal = 0;
 
-            foreach ($data['items'] as $row) {
+            /* ------------------------------------------------------------------ */
+            /* 3. Resolve regular items (services + products) */
+            /* ------------------------------------------------------------------ */
+            foreach ($data['items'] ?? [] as $row) {
                 $quantity = (int) $row['quantity'];
 
                 if ($row['item_type'] === 'service') {
@@ -231,6 +242,37 @@ class TellerController extends Controller
                 $subtotal += end($resolved)['line_total'];
             }
 
+            /* ------------------------------------------------------------------ */
+            /* 4. Resolve appointments → SaleItems */
+            /* ------------------------------------------------------------------ */
+            /* Appointments are added as service SaleItems using the booking */
+            /* snapshot, so the receipt has real line items and the totals */
+            /* reconcile with what the cashier saw on the cart. */
+            $bookingsForSale = collect();
+            if ($hasBookings) {
+                $bookingsForSale = Booking::query()
+                    ->whereIn('id', $data['booking_ids'])
+                    ->where('status', BookingStatusEnum::Confirmed->value)
+                    ->lockForUpdate()
+                    ->get();
+
+                foreach ($bookingsForSale as $booking) {
+                    $unitPrice = (float) $booking->service_price;
+
+                    $resolved[] = [
+                        'item_type' => 'service',
+                        'item_id' => $booking->service_id ?? $booking->id,
+                        'item_name' => $booking->service_name,
+                        'item_sku' => $booking->reference_no, // helps trace it back
+                        'unit_price' => $unitPrice,
+                        'quantity' => 1,
+                        'line_total' => $unitPrice,
+                    ];
+
+                    $subtotal += $unitPrice;
+                }
+            }
+
             $discount = (float) ($data['discount'] ?? 0);
             $total = max(0, $subtotal - $discount);
             $amountPaid = (float) $data['amount_paid'];
@@ -243,6 +285,9 @@ class TellerController extends Controller
 
             $changeDue = $amountPaid - $total;
 
+            /* ------------------------------------------------------------------ */
+            /* 5. Create the sale + line items */
+            /* ------------------------------------------------------------------ */
             $sale = Sale::create([
                 'reference_no' => Sale::generateReference($businessDate),
                 'cashier_id' => Auth::id(),
@@ -262,17 +307,17 @@ class TellerController extends Controller
             }
 
             /* ------------------------------------------------------------------ */
-            /* Mark linked bookings as completed + release their slots */
+            /* 6. Mark linked bookings as completed */
             /* ------------------------------------------------------------------ */
-            if (! empty($data['booking_ids'])) {
+            if ($bookingsForSale->isNotEmpty()) {
                 Booking::query()
-                    ->whereIn('id', $data['booking_ids'])
+                    ->whereIn('id', $bookingsForSale->pluck('id'))
                     ->where('status', BookingStatusEnum::Confirmed->value)
                     ->update(['status' => BookingStatusEnum::Completed->value]);
             }
 
             /* ------------------------------------------------------------------ */
-            /* Record cash denomination if provided */
+            /* 7. Record cash denomination if provided */
             /* ------------------------------------------------------------------ */
             if ($data['payment_method'] === 'cash' && ! empty($data['denomination'])) {
                 $breakdown = array_filter($data['denomination'], fn ($q) => (int) $q > 0);
