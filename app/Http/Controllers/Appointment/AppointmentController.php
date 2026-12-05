@@ -10,6 +10,7 @@ use App\Models\Booking;
 use App\Models\BookingSchedule;
 use App\Models\Service;
 use Carbon\Carbon;
+use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
@@ -23,10 +24,8 @@ class AppointmentController extends Controller
         $from = now()->toDateString();
         $to = now()->addDays(60)->toDateString();
 
-        // Return ALL services (active + inactive) so the customer can see
-        // what exists. Inactive ones are flagged and disabled in the UI.
         $services = Service::query()
-            ->orderByDesc('status')      // active first
+            ->orderByDesc('status')
             ->orderBy('category')
             ->orderBy('name')
             ->get(['id', 'name', 'category', 'price', 'duration_minutes', 'description', 'status'])
@@ -93,16 +92,43 @@ class AppointmentController extends Controller
                 ->withInput();
         }
 
-        // Server-side guard: reject past date+time (protects against
-        // forged requests and clock drift between client and server).
+        // Server-side guard: reject past date+time
         if ($this->isPastSlot($data['booking_date'], $data['time_slot'])) {
             return back()
                 ->withErrors(['time_slot' => 'That time slot has already passed. Please choose another.'])
                 ->withInput();
         }
 
+        /* ------------------------------------------------------------------ */
+        /* No duplicate: same customer + service + date + time */
+        /* ------------------------------------------------------------------ */
+        // The customer may book the same service on the same day at a
+        // DIFFERENT time, or book different services at the same time.
+        // Only the exact (service, date, time) triple is disallowed when
+        // the existing booking is still active (pending or confirmed).
+        $duplicate = Booking::query()
+            ->where('customer_id', $user->id)
+            ->where('service_id', $service->id)
+            ->whereDate('booking_date', $data['booking_date'])
+            ->where('time_slot', $data['time_slot'])
+            ->whereIn('status', [
+                BookingStatusEnum::Pending->value,
+                BookingStatusEnum::Confirmed->value,
+            ])
+            ->exists();
+
+        if ($duplicate) {
+            return back()
+                ->withErrors([
+                    'service_id' => 'You already have an active booking for this service at this date and time.',
+                ])
+                ->withInput();
+        }
+
         try {
             $booking = DB::transaction(function () use ($user, $service, $data) {
+                // Lock the schedule row so concurrent requests can't both
+                // pass the capacity check.
                 $schedule = BookingSchedule::query()
                     ->whereDate('date', $data['booking_date'])
                     ->where('time_slot', $data['time_slot'])
@@ -147,6 +173,7 @@ class AppointmentController extends Controller
                     'status' => BookingStatusEnum::Pending,
                 ]);
 
+                // Ensure the schedule row exists so the cap is persisted.
                 BookingSchedule::updateOrCreate(
                     ['date' => $data['booking_date'], 'time_slot' => $data['time_slot']],
                     [
@@ -162,9 +189,17 @@ class AppointmentController extends Controller
             return back()
                 ->withErrors(['time_slot' => $e->getMessage()])
                 ->withInput();
-        } catch (UniqueConstraintViolationException $e) {
+        } catch (UniqueConstraintViolationException|QueryException $e) {
+            report($e);
+
             return back()
                 ->withErrors(['time_slot' => 'That time slot was just booked. Please choose another.'])
+                ->withInput();
+        } catch (\Throwable $e) {
+            report($e);
+
+            return back()
+                ->withErrors(['time_slot' => 'Something went wrong while booking. Please try again.'])
                 ->withInput();
         }
 
@@ -173,13 +208,8 @@ class AppointmentController extends Controller
             ->with('success', "Your appointment is booked! Reference: {$booking->reference_no}");
     }
 
-    /**
-     * True when the date+slot is strictly before "now" in the app timezone.
-     * Slots on future dates always return false.
-     */
     private function isPastSlot(string $date, string $slot): bool
     {
-        // Parse "09:00 AM" / "01:00 PM" into a Carbon instance on that date
         try {
             $slotTime = Carbon::createFromFormat(
                 'Y-m-d h:i A',
@@ -187,7 +217,6 @@ class AppointmentController extends Controller
                 config('app.timezone'),
             );
         } catch (\Throwable $e) {
-            // Unparseable slot — don't block, let the DB/schedule handle it
             return false;
         }
 

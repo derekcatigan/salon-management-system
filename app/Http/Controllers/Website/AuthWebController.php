@@ -5,8 +5,10 @@ namespace App\Http\Controllers\Website;
 use App\Enum\RoleEnum;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Website\LoginWebRequest;
+use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -26,7 +28,6 @@ class AuthWebController extends Controller
         $decaySeconds = (int) $config['decay_minutes'] * 60;
         $throttleKey = $this->throttleKey($request->input('email'), $request->ip());
 
-        // 1. Throttled?
         if (RateLimiter::tooManyAttempts($throttleKey, $maxAttempts)) {
             $seconds = RateLimiter::availableIn($throttleKey);
 
@@ -35,10 +36,10 @@ class AuthWebController extends Controller
             ])->status(429);
         }
 
-        // 2. Attempt
         $credentials = $request->only('email', 'password');
+        $user = User::where('email', $credentials['email'])->first();
 
-        if (! Auth::attempt($credentials, $request->boolean('remember'))) {
+        if (! $user || ! Hash::check($credentials['password'], $user->password)) {
             RateLimiter::hit($throttleKey, $decaySeconds);
 
             $attemptsLeft = RateLimiter::remaining($throttleKey, $maxAttempts);
@@ -51,18 +52,25 @@ class AuthWebController extends Controller
             ]);
         }
 
-        // 3. Customer-only gate
-        if (Auth::user()->role !== RoleEnum::Customer) {
-            Auth::logout();
+        if ($user->role !== RoleEnum::Customer) {
             RateLimiter::hit($throttleKey, $decaySeconds);
 
             throw ValidationException::withMessages([
-                'email' => 'This account is not allowed to sign in here.',
+                'email' => 'This portal is for customers only. Please use the staff login.',
             ]);
         }
 
-        // 4. Success — always send the customer to the storefront
+        if (\in_array($user->status, ['inactive', 'suspended'], true)) {
+            throw ValidationException::withMessages([
+                'email' => $user->status === 'suspended'
+                    ? 'Your account has been suspended. Please contact support.'
+                    : 'Your account is inactive. Please contact support.',
+            ]);
+        }
+
         RateLimiter::clear($throttleKey);
+
+        Auth::login($user, $request->boolean('remember'));
         $request->session()->regenerate();
 
         return redirect()->route('web.home');

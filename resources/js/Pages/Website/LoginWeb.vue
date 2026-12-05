@@ -116,22 +116,11 @@ const submit = () => {
                         latest salon services.
                     </p>
                 </div>
-
-                <div
+                <img
+                    src="/public/assets/images/Pic02.jpg"
+                    alt="Salon Pic 02"
                     class="mt-10 aspect-square w-full max-w-xs mx-auto rounded-lg flex items-center justify-center"
-                    style="background-color: #ffffff"
-                >
-                    <div
-                        class="text-center"
-                        style="color: #b88290; opacity: 0.6"
-                    >
-                        <i
-                            class="hgi hgi-stroke hgi-rounded hgi-image-01 text-5xl"
-                        ></i>
-                        <p class="mt-2 text-xs font-medium">Login image</p>
-                    </div>
-                </div>
-
+                />
                 <p class="mt-8 text-xs" style="color: #a68888">
                     &copy; {{ new Date().getFullYear() }} MI Bella Vida. All
                     rights reserved.
@@ -299,13 +288,13 @@ const submit = () => {
                                 >
                                     Password
                                 </label>
-                                <a
-                                    href="#"
+                                <Link
+                                    :href="route('password.request.form')"
                                     class="text-xs font-medium underline underline-offset-2"
                                     style="color: #7a2f3d"
                                 >
                                     Forgot password?
-                                </a>
+                                </Link>
                             </div>
                             <div class="relative">
                                 <span

@@ -27,5 +27,12 @@ class UserSeeder extends Seeder
             'status' => 'active',
             'password' => Hash::make('password'),
         ]);
+
+        User::create([
+            'email' => 'customer@email.com',
+            'role' => RoleEnum::Customer->value,
+            'status' => 'active',
+            'password' => Hash::make('password'),
+        ]);
     }
 }

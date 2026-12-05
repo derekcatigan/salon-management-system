@@ -45,6 +45,28 @@ function clearFilters() {
 }
 
 /* ------------------------------------------------------------------ */
+/* Export                                                             */
+/* ------------------------------------------------------------------ */
+const exportReport = (type) => {
+    // Admin: send the cashier filter unless it's "All Cashiers".
+    // Staff: the backend forces the cashier to their own ID, so we
+    // can safely send nothing.
+    const params = new URLSearchParams();
+    if (from.value) params.set("from", from.value);
+    if (to.value) params.set("to", to.value);
+    if (props.isAdmin && cashierId.value !== "all") {
+        params.set("cashier_id", cashierId.value);
+    }
+
+    const routeName =
+        type === "excel"
+            ? "teller.report.export.excel"
+            : "teller.report.export.pdf";
+
+    window.location.href = `${route(routeName)}?${params.toString()}`;
+};
+
+/* ------------------------------------------------------------------ */
 /* Summary modal                                                       */
 /* ------------------------------------------------------------------ */
 const showSummary = ref(false);
@@ -121,15 +143,41 @@ function formatDate(dateStr) {
 <template>
     <div class="mx-auto max-w-6xl space-y-4 p-3 sm:p-5 lg:p-6">
         <!-- Header -->
-        <div>
-            <h1 class="text-lg font-bold sm:text-xl">Teller Report</h1>
-            <p class="text-xs opacity-60">
-                {{
-                    isAdmin
-                        ? "View shift summaries for any staff member."
-                        : "View your shift summaries and cash reports."
-                }}
-            </p>
+        <div
+            class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
+        >
+            <div>
+                <h1 class="text-lg font-bold sm:text-xl">Teller Report</h1>
+                <p class="text-xs opacity-60">
+                    {{
+                        isAdmin
+                            ? "View shift summaries for any staff member."
+                            : "View your shift summaries and cash reports."
+                    }}
+                </p>
+            </div>
+
+            <!-- Export buttons -->
+            <div class="flex gap-2 shrink-0">
+                <button
+                    type="button"
+                    class="btn btn-xs sm:btn-sm shadow gap-2"
+                    @click="exportReport('excel')"
+                >
+                    <i
+                        class="hgi hgi-stroke hgi-rounded hgi-file-spreadsheet"
+                    ></i>
+                    Excel
+                </button>
+                <button
+                    type="button"
+                    class="btn btn-xs sm:btn-sm shadow gap-2"
+                    @click="exportReport('pdf')"
+                >
+                    <i class="hgi hgi-stroke hgi-rounded hgi-pdf-02"></i>
+                    PDF
+                </button>
+            </div>
         </div>
 
         <!-- Filters -->

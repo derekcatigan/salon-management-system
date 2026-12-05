@@ -1,4 +1,4 @@
-<!-- resources\js\Pages\Teller\Teller.vue -->
+<!-- resources/js/Pages/Teller/Teller.vue -->
 <script setup>
 import { ref, computed } from "vue";
 import { router, usePage } from "@inertiajs/vue3";
@@ -18,23 +18,29 @@ const props = defineProps({
 const page = usePage();
 
 /* ------------------------------------------------------------------ */
-/* Drawer state                                                       */
+/* Drawer state (source of truth comes from the backend)              */
 /* ------------------------------------------------------------------ */
 const hasDrawerCount = computed(() => props.stats.has_drawer_count);
 const expectedDrawer = computed(() => props.stats.expected_drawer ?? 0);
 const countedAmount = computed(() => props.stats.counted_amount ?? 0);
 const variance = computed(() => props.stats.variance ?? 0);
+const varianceState = computed(() => props.stats.variance_state ?? "uncounted");
 
-const varianceState = computed(() => {
-    if (!hasDrawerCount.value) return "uncounted";
-    if (variance.value === 0) return "balanced";
-    return variance.value > 0 ? "over" : "short";
-});
+const cashSalesNet = computed(() => props.stats.cash_sales_net ?? 0);
+const cashInTotal = computed(() => props.stats.cash_in_total ?? 0);
+const cashOutTotal = computed(() => props.stats.cash_out_total ?? 0);
 
 const varianceLabel = computed(() => {
-    if (!hasDrawerCount.value) return "Not yet counted";
-    if (variance.value === 0) return "Balanced";
-    return variance.value > 0 ? "Over" : "Short";
+    switch (varianceState.value) {
+        case "balanced":
+            return "Balanced";
+        case "over":
+            return "Over";
+        case "short":
+            return "Short";
+        default:
+            return "Not yet counted";
+    }
 });
 
 const varianceClass = computed(() => {
@@ -133,7 +139,6 @@ function addToCart(item, type) {
 }
 
 function addAppointmentToCart(booking) {
-    // Prevent re-adding
     if (cart.value.some((c) => c.key === `booking:${booking.id}`)) {
         toast.info("This appointment is already in the cart.");
         return;
@@ -142,7 +147,7 @@ function addAppointmentToCart(booking) {
     cart.value.push({
         key: `booking:${booking.id}`,
         item_type: "service",
-        item_id: booking.id, // placeholder; resolved as a booking instead of a service
+        item_id: booking.id,
         booking_id: booking.id,
         name: `${booking.service_name} · ${booking.full_name}`,
         sku: booking.reference_no,
@@ -158,7 +163,7 @@ function addAppointmentToCart(booking) {
 }
 
 function increment(item) {
-    if (item.booking_id) return; // appointments are 1-per-booking
+    if (item.booking_id) return;
     if (item.max && item.quantity >= item.max) {
         toast.error(`Only ${item.max} left.`);
         return;
@@ -324,7 +329,6 @@ function submitCheckout() {
                 : null,
     };
 
-    // Ensure the sale has at least one line item OR booking
     if (!payload.items.length && !payload.booking_ids.length) {
         toast.error("Cart is empty.");
         return;
@@ -556,17 +560,15 @@ function formatDate(dateStr) {
             <div class="rounded-xl bg-base-100/60 p-3">
                 <span class="text-[10px] uppercase opacity-60">Cash Sales</span>
                 <p class="text-lg font-bold text-success">
-                    {{ money(stats.cash_sales) }}
+                    {{ money(cashSalesNet) }}
                 </p>
             </div>
             <div class="rounded-xl bg-base-100/60 p-3">
                 <span class="text-[10px] uppercase opacity-60">In / Out</span>
                 <p class="text-sm font-bold">
-                    <span class="text-success"
-                        >+{{ money(stats.cash_in) }}</span
-                    >
+                    <span class="text-success">+{{ money(cashInTotal) }}</span>
                     <span class="text-error ml-1"
-                        >−{{ money(stats.cash_out) }}</span
+                        >−{{ money(cashOutTotal) }}</span
                     >
                 </p>
             </div>
@@ -575,13 +577,13 @@ function formatDate(dateStr) {
                     >Expected Drawer</span
                 >
                 <p class="text-lg font-bold text-primary">
-                    {{ money(stats.expected_drawer) }}
+                    {{ money(expectedDrawer) }}
                 </p>
             </div>
             <div class="rounded-xl bg-base-100/60 p-3">
                 <div class="flex items-center justify-between">
                     <span class="text-[10px] uppercase opacity-60"
-                        >Variance</span
+                        >Cash on Hand</span
                     >
                     <span
                         v-if="hasDrawerCount"
@@ -592,9 +594,13 @@ function formatDate(dateStr) {
                     </span>
                 </div>
                 <p class="text-lg font-bold" :class="varianceClass">
-                    <span v-if="hasDrawerCount">
-                        {{ variance > 0 ? "+" : "" }}{{ money(variance) }}
-                    </span>
+                    <template v-if="hasDrawerCount">
+                        {{ money(countedAmount) }}
+                        <span class="block text-[10px] font-normal opacity-70">
+                            Variance:
+                            {{ variance > 0 ? "+" : "" }}{{ money(variance) }}
+                        </span>
+                    </template>
                     <span v-else class="text-xs font-normal opacity-60">
                         Not counted
                     </span>
@@ -1159,7 +1165,9 @@ function formatDate(dateStr) {
                                 type="checkbox"
                                 class="checkbox checkbox-sm"
                             />
-                            <span class="text-xs">Record denominations</span>
+                            <span class="text-xs"
+                                >Record bills received (breakdown)</span
+                            >
                         </label>
 
                         <div
@@ -1198,6 +1206,11 @@ function formatDate(dateStr) {
                                     {{ money(denominationTotal) }}
                                 </span>
                             </div>
+                            <p class="mt-1 text-[10px] opacity-60">
+                                The bills you physically received from the
+                                customer. This is recorded as cash-in; change is
+                                recorded as cash-out automatically.
+                            </p>
                         </div>
                     </div>
                 </div>

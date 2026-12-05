@@ -18,13 +18,17 @@ class AuthRoleMiddleware
     {
         // Redirect unauthorized users to login page
         if (! Auth::check()) {
-            return redirect()->route('web.home');
+            return redirect()->route('login');
         }
 
         $user = Auth::user();
 
         if (! \in_array($user->role->value, $roles)) {
-            abort(401, 'Unauthorized');
+            if ($user->role->value === 'customer') {
+                return redirect()->route('web.home');
+            }
+
+            abort(403, 'Unauthorized');
         }
 
         return $next($request);

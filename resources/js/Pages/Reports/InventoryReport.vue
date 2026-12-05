@@ -80,6 +80,29 @@ function clearFilters() {
     );
 }
 
+/* ------------------------------------------------------------------ */
+/* Export                                                             */
+/* ------------------------------------------------------------------ */
+const exportReport = (type) => {
+    const params = new URLSearchParams();
+    if (search.value) params.set("q", search.value);
+    if (category.value && category.value !== "All") {
+        params.set("category", category.value);
+    }
+    if (stockState.value && stockState.value !== "all") {
+        params.set("stock_state", stockState.value);
+    }
+    if (sort.value && sort.value !== "name") params.set("sort", sort.value);
+    if (dir.value && dir.value !== "asc") params.set("dir", dir.value);
+
+    const routeName =
+        type === "excel"
+            ? "report.inventory.export.excel"
+            : "report.inventory.export.pdf";
+
+    window.location.href = `${route(routeName)}?${params.toString()}`;
+};
+
 function toggleSort(field) {
     if (sort.value === field) {
         dir.value = dir.value === "asc" ? "desc" : "asc";
@@ -163,6 +186,28 @@ const hasProducts = computed(() => (props.products?.data ?? []).length > 0);
                 <p class="text-xs opacity-60">
                     Stock levels, low stock alerts, and total inventory value.
                 </p>
+            </div>
+
+            <!-- Export buttons -->
+            <div class="flex gap-2 shrink-0">
+                <button
+                    type="button"
+                    class="btn btn-sm shadow gap-2"
+                    @click="exportReport('excel')"
+                >
+                    <i
+                        class="hgi hgi-stroke hgi-rounded hgi-file-spreadsheet"
+                    ></i>
+                    Excel
+                </button>
+                <button
+                    type="button"
+                    class="btn btn-sm shadow gap-2"
+                    @click="exportReport('pdf')"
+                >
+                    <i class="hgi hgi-stroke hgi-rounded hgi-pdf-02"></i>
+                    PDF
+                </button>
             </div>
         </div>
 

@@ -15,11 +15,11 @@ return new class extends Migration
             $table->uuid('id')->primary();
             $table->foreignUuid('user_id')->constrained('users')->cascadeOnDelete();
             $table->string('avatar')->nullable();
-            $table->string('firstname');
+            $table->string('firstname')->nullable();
             $table->string('middlename')->nullable();
-            $table->string('lastname');
+            $table->string('lastname')->nullable();
             $table->string('suffix')->nullable();
-            $table->string('contact')->unique();
+            $table->string('contact')->nullable();
             $table->date('birthdate')->nullable();
             $table->string('address')->nullable();
             $table->timestamps();

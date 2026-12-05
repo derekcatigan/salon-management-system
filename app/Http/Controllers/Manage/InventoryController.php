@@ -98,6 +98,10 @@ class InventoryController extends Controller
 
         $data = $this->normalize($data);
 
+        // Admin can set sellable directly; also present on the form.
+        // If missing (defensive), default to true.
+        $data['sellable'] = (bool) ($data['sellable'] ?? true);
+
         Product::create($data);
 
         return back()->with('success', 'Product added successfully.');
@@ -105,13 +109,24 @@ class InventoryController extends Controller
 
     public function update(Request $request, Product $product)
     {
+        $user = Auth::user();
+        $isAdmin = $user->role->value === 'admin';
+
         $data = $request->validate(
-            $this->rules($product->id),
+            $this->rules($product->id, $isAdmin),
             [],
-            $this->attributes(),
+            $this->attributes($isAdmin),
         );
 
         $data = $this->normalize($data);
+
+        if (! $isAdmin) {
+            unset($data['stock'], $data['reorder_level']);
+        }
+
+        if (array_key_exists('sellable', $data)) {
+            $data['sellable'] = (bool) $data['sellable'];
+        }
 
         $product->update($data);
 
@@ -129,7 +144,6 @@ class InventoryController extends Controller
         $direction = $data['direction'];
         $quantity = (int) $data['quantity'];
 
-        // Prevent negative stock
         if ($direction === 'subtract' && $quantity > $product->stock) {
             return back()->withErrors([
                 'quantity' => "Cannot subtract {$quantity} — only {$product->stock} {$product->unit} in stock.",
@@ -153,50 +167,68 @@ class InventoryController extends Controller
 
     public function destroy(Product $product)
     {
+        if (Auth::user()->role->value !== 'admin') {
+            abort(403, 'Only admins can delete products.');
+        }
+
         $product->delete();
 
         return back()->with('success', 'Product deleted successfully.');
     }
 
-    private function rules(?string $ignoreId = null): array
+    /**
+     * Rules vary slightly by role:
+     *  - stock + reorder_level are only required for admins.
+     *  - everything else is required for both.
+     */
+    private function rules(?string $ignoreId = null, bool $isAdmin = true): array
     {
         $skuUnique = $ignoreId
             ? Rule::unique('products', 'sku')->ignore($ignoreId)
             : Rule::unique('products', 'sku');
 
-        return [
+        $rules = [
             'sku' => ['required', 'string', 'max:50', $skuUnique],
             'name' => ['required', 'string', 'min:2', 'max:150', new UniqueProductIdentity($ignoreId)],
             'category' => ['required', 'string', 'max:50'],
             'brand' => ['nullable', 'string', 'max:100'],
             'price' => ['required', 'numeric', 'min:0', 'max:9999999'],
             'cost' => ['required', 'numeric', 'min:0', 'max:9999999'],
-            'stock' => ['required', 'integer', 'min:0', 'max:999999'],
-            'reorder_level' => ['required', 'integer', 'min:0', 'max:999999'],
             'unit' => ['required', 'string', 'max:20'],
             'description' => ['nullable', 'string', 'max:500'],
+            'sellable' => ['required', 'boolean'],
         ];
+
+        if ($isAdmin) {
+            $rules['stock'] = ['required', 'integer', 'min:0', 'max:999999'];
+            $rules['reorder_level'] = ['required', 'integer', 'min:0', 'max:999999'];
+        }
+
+        return $rules;
     }
 
-    private function attributes(): array
+    private function attributes(bool $isAdmin = true): array
     {
-        return [
+        $attrs = [
             'sku' => 'SKU',
             'name' => 'product name',
             'category' => 'category',
             'brand' => 'brand',
             'price' => 'price',
             'cost' => 'cost',
-            'stock' => 'stock',
-            'reorder_level' => 'reorder level',
             'unit' => 'unit',
             'description' => 'description',
+            'sellable' => 'sellable status',
         ];
+
+        if ($isAdmin) {
+            $attrs['stock'] = 'stock';
+            $attrs['reorder_level'] = 'reorder level';
+        }
+
+        return $attrs;
     }
 
-    /**
-     * Trim strings before saving.
-     */
     private function normalize(array $data): array
     {
         foreach (['sku', 'name', 'category', 'brand', 'unit', 'description'] as $key) {

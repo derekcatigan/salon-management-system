@@ -79,7 +79,7 @@ class TellerController extends Controller
             ]);
 
         /* ------------------------------------------------------------------ */
-        /* Sales + drawer */
+        /* Sales */
         /* ------------------------------------------------------------------ */
         $todaySales = Sale::query()
             ->where('cashier_id', $cashierId)
@@ -87,21 +87,47 @@ class TellerController extends Controller
             ->whereDate('business_date', $businessDate)
             ->get();
 
-        $beginning = Denomination::query()
+        /* ------------------------------------------------------------------ */
+        /* Drawer movements */
+        /* */
+        /* Cash beginning is the only opening amount. Everything after that */
+        /* (both manual and sale-driven) is recorded as cash_in / cash_out. */
+        /* A cash sale with change therefore produces BOTH: */
+        /*   - cash_in  = amount_paid  (bills physically received) */
+        /*   - cash_out = change_due   (bills physically returned) */
+        /* */
+        /* The expected drawer is simply: */
+        /*   beginning + total cash_in − total cash_out */
+        /* ------------------------------------------------------------------ */
+        $cashBeginning = (float) Denomination::query()
             ->where('cashier_id', $cashierId)
             ->where('type', 'cash_beginning')
             ->whereDate('business_date', $businessDate)
-            ->first();
+            ->sum('amount');
 
-        $cashIn = (float) Denomination::query()
+        $cashInTotal = (float) Denomination::query()
             ->where('cashier_id', $cashierId)
             ->where('type', 'cash_in')
             ->whereDate('business_date', $businessDate)
             ->sum('amount');
 
-        $cashOut = (float) Denomination::query()
+        $cashOutTotal = (float) Denomination::query()
             ->where('cashier_id', $cashierId)
             ->where('type', 'cash_out')
+            ->whereDate('business_date', $businessDate)
+            ->sum('amount');
+
+        $cashInManual = (float) Denomination::query()
+            ->where('cashier_id', $cashierId)
+            ->where('type', 'cash_in')
+            ->whereNull('sale_id')
+            ->whereDate('business_date', $businessDate)
+            ->sum('amount');
+
+        $cashOutManual = (float) Denomination::query()
+            ->where('cashier_id', $cashierId)
+            ->where('type', 'cash_out')
+            ->whereNull('sale_id')
             ->whereDate('business_date', $businessDate)
             ->sum('amount');
 
@@ -112,38 +138,75 @@ class TellerController extends Controller
             ->latest()
             ->first();
 
-        $cashBeginning = (float) ($beginning->amount ?? 0);
-        $cashSales = (float) $todaySales->where('payment_method', 'cash')->sum('total');
-        $expectedDrawer = $cashBeginning + $cashIn - $cashOut + $cashSales;
+        /* Net cash sales (informational; equals sum of cash sale totals) */
+        $cashSalesNet = (float) $todaySales
+            ->where('payment_method', 'cash')
+            ->sum('total');
 
+        /* ------------------------------------------------------------------ */
+        /* Expected drawer */
+        /*   = beginning + (all cash in) − (all cash out) */
+        /* ------------------------------------------------------------------ */
+        $expectedDrawer = $cashBeginning + $cashInTotal - $cashOutTotal;
+
+        /* ------------------------------------------------------------------ */
+        /* Counted & variance */
+        /* ------------------------------------------------------------------ */
         $countedAmount = $drawerCount ? (float) $drawerCount->amount : null;
-        $variance = $countedAmount !== null ? ($countedAmount - $expectedDrawer) : null;
+        $hasDrawerCount = $countedAmount !== null;
+
+        $variance = $hasDrawerCount ? round($countedAmount - $expectedDrawer, 2) : null;
+
+        $varianceState = match (true) {
+            ! $hasDrawerCount => 'uncounted',
+            $variance === 0.0 => 'balanced',
+            $variance > 0 => 'over',
+            default => 'short',
+        };
+
+        $hasBeginning = Denomination::query()
+            ->where('cashier_id', $cashierId)
+            ->where('type', 'cash_beginning')
+            ->whereDate('business_date', $businessDate)
+            ->exists();
 
         return Inertia::render('Teller/Teller', [
             'services' => $services,
             'products' => $products,
             'confirmedAppointments' => $confirmed,
-            'recentSales' => $todaySales->sortByDesc('created_at')->take(10)->values()->map(fn (Sale $s) => [
-                'id' => $s->id,
-                'reference_no' => $s->reference_no,
-                'total' => (float) $s->total,
-                'payment_method' => $s->payment_method,
-                'created_at' => $s->created_at?->format('H:i'),
-            ]),
+            'recentSales' => $todaySales
+                ->sortByDesc('created_at')
+                ->take(10)
+                ->values()
+                ->map(fn (Sale $s) => [
+                    'id' => $s->id,
+                    'reference_no' => $s->reference_no,
+                    'total' => (float) $s->total,
+                    'payment_method' => $s->payment_method,
+                    'created_at' => $s->created_at?->format('H:i'),
+                ]),
             'stats' => [
                 'business_date' => $businessDate,
+
+                /* sales */
                 'today_count' => $todaySales->count(),
                 'today_revenue' => (float) $todaySales->sum('total'),
-                'cash_sales' => $cashSales,
+                'cash_sales_net' => $cashSalesNet,
+
+                /* drawer */
                 'cash_beginning' => $cashBeginning,
-                'cash_in' => $cashIn,
-                'cash_out' => $cashOut,
-                'cash_drawer' => $expectedDrawer,
+                'cash_in_total' => $cashInTotal,
+                'cash_out_total' => $cashOutTotal,
+                'cash_in_manual' => $cashInManual,
+                'cash_out_manual' => $cashOutManual,
                 'expected_drawer' => $expectedDrawer,
                 'counted_amount' => $countedAmount,
                 'variance' => $variance,
-                'has_beginning' => (bool) $beginning,
-                'has_drawer_count' => (bool) $drawerCount,
+                'variance_state' => $varianceState,
+
+                /* flags */
+                'has_beginning' => $hasBeginning,
+                'has_drawer_count' => $hasDrawerCount,
                 'confirmed_appointments' => $confirmed->count(),
             ],
         ]);
@@ -154,7 +217,6 @@ class TellerController extends Controller
         /* ------------------------------------------------------------------ */
         /* 1. Validate */
         /* ------------------------------------------------------------------ */
-        /* items is now OPTIONAL — appointments alone are a valid sale. */
         $data = $request->validate([
             'items' => ['nullable', 'array'],
             'items.*.item_type' => ['required_with:items', 'in:service,product'],
@@ -169,11 +231,11 @@ class TellerController extends Controller
             'payment_method' => ['required', 'in:cash,card,gcash,other'],
             'notes' => ['nullable', 'string', 'max:500'],
 
+            /* Cash breakdown of what the customer handed over (display only) */
             'denomination' => ['nullable', 'array'],
             'denomination.*' => ['nullable', 'integer', 'min:0'],
         ]);
 
-        /* 2. At least one item OR one booking must be present */
         $hasItems = ! empty($data['items']);
         $hasBookings = ! empty($data['booking_ids']);
 
@@ -187,12 +249,11 @@ class TellerController extends Controller
             DB::beginTransaction();
 
             $businessDate = now()->toDateString();
-
             $resolved = [];
             $subtotal = 0;
 
             /* ------------------------------------------------------------------ */
-            /* 3. Resolve regular items (services + products) */
+            /* 2. Resolve services / products */
             /* ------------------------------------------------------------------ */
             foreach ($data['items'] ?? [] as $row) {
                 $quantity = (int) $row['quantity'];
@@ -243,11 +304,8 @@ class TellerController extends Controller
             }
 
             /* ------------------------------------------------------------------ */
-            /* 4. Resolve appointments → SaleItems */
+            /* 3. Resolve appointments → SaleItems */
             /* ------------------------------------------------------------------ */
-            /* Appointments are added as service SaleItems using the booking */
-            /* snapshot, so the receipt has real line items and the totals */
-            /* reconcile with what the cashier saw on the cart. */
             $bookingsForSale = collect();
             if ($hasBookings) {
                 $bookingsForSale = Booking::query()
@@ -263,7 +321,7 @@ class TellerController extends Controller
                         'item_type' => 'service',
                         'item_id' => $booking->service_id ?? $booking->id,
                         'item_name' => $booking->service_name,
-                        'item_sku' => $booking->reference_no, // helps trace it back
+                        'item_sku' => $booking->reference_no,
                         'unit_price' => $unitPrice,
                         'quantity' => 1,
                         'line_total' => $unitPrice,
@@ -283,10 +341,10 @@ class TellerController extends Controller
                 ]);
             }
 
-            $changeDue = $amountPaid - $total;
+            $changeDue = round($amountPaid - $total, 2);
 
             /* ------------------------------------------------------------------ */
-            /* 5. Create the sale + line items */
+            /* 4. Create sale + line items */
             /* ------------------------------------------------------------------ */
             $sale = Sale::create([
                 'reference_no' => Sale::generateReference($businessDate),
@@ -307,7 +365,7 @@ class TellerController extends Controller
             }
 
             /* ------------------------------------------------------------------ */
-            /* 6. Mark linked bookings as completed */
+            /* 5. Mark linked bookings completed */
             /* ------------------------------------------------------------------ */
             if ($bookingsForSale->isNotEmpty()) {
                 Booking::query()
@@ -317,24 +375,43 @@ class TellerController extends Controller
             }
 
             /* ------------------------------------------------------------------ */
-            /* 7. Record cash denomination if provided */
+            /* 6. Record cash drawer movements for cash sales */
+            /* */
+            /* The customer physically hands over `amount_paid` → cash_in. */
+            /* The cashier physically returns `change_due`     → cash_out. */
+            /* */
+            /* Both are persisted so the physical drawer reconciles exactly. */
+            /* Net effect = amount_paid − change_due = sale.total */
             /* ------------------------------------------------------------------ */
-            if ($data['payment_method'] === 'cash' && ! empty($data['denomination'])) {
-                $breakdown = array_filter($data['denomination'], fn ($q) => (int) $q > 0);
-                $breakdownTotal = 0;
+            if ($data['payment_method'] === 'cash') {
+                $cashierId = Auth::id();
 
-                foreach ($breakdown as $denomination => $count) {
-                    $breakdownTotal += ((int) $denomination) * ((int) $count);
-                }
+                $breakdown = collect($data['denomination'] ?? [])
+                    ->filter(fn ($q) => (int) $q > 0)
+                    ->mapWithKeys(fn ($q, $d) => [(int) $d => (int) $q])
+                    ->all();
 
-                if ($breakdownTotal > 0) {
+                if ($amountPaid > 0) {
                     Denomination::create([
-                        'cashier_id' => Auth::id(),
+                        'cashier_id' => $cashierId,
                         'sale_id' => $sale->id,
                         'type' => 'cash_in',
                         'business_date' => $businessDate,
-                        'amount' => $breakdownTotal,
-                        'breakdown' => $breakdown,
+                        'amount' => $amountPaid,
+                        'breakdown' => $breakdown ?: null,
+                        'notes' => "Sale {$sale->reference_no} – cash received",
+                    ]);
+                }
+
+                if ($changeDue > 0) {
+                    Denomination::create([
+                        'cashier_id' => $cashierId,
+                        'sale_id' => $sale->id,
+                        'type' => 'cash_out',
+                        'business_date' => $businessDate,
+                        'amount' => $changeDue,
+                        'breakdown' => null,
+                        'notes' => "Sale {$sale->reference_no} – change given",
                     ]);
                 }
             }

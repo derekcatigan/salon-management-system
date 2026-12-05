@@ -47,7 +47,7 @@ class RegisterWebController extends Controller
         Auth::login($user);
         $request->session()->regenerate();
 
-        return redirect()->route('web.home')
-            ->with('success', 'Account created successfully.');
+        return redirect()->route('profile.web.index')
+            ->with('success', 'Account created! Please finish setting up your profile.');
     }
 }

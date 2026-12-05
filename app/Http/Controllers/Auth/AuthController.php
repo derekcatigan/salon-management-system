@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Enum\RoleEnum;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -61,6 +62,7 @@ class AuthController extends Controller
 
         $user = User::where('email', $credentials['email'])->first();
 
+        // Invalid credentials
         if (! $user || ! Hash::check($credentials['password'], $user->password)) {
             RateLimiter::hit($key, self::DECAY_SECONDS);
 
@@ -89,6 +91,41 @@ class AuthController extends Controller
             ]);
         }
 
+        // ------------------------------------------------------------------
+        // Block customers from the admin/staff login portal.
+        // They must use the website login: /mi-bella-la-vida/login
+        // Treat as a failed attempt so the throttle still applies (prevents
+        // probing the portal with valid customer credentials).
+        // ------------------------------------------------------------------
+        if ($user->role === RoleEnum::Customer) {
+            RateLimiter::hit($key, self::DECAY_SECONDS);
+
+            $attempts = RateLimiter::attempts($key);
+
+            if ($attempts >= self::MAX_ATTEMPTS) {
+                RateLimiter::clear($key);
+
+                for ($i = 0; $i < self::MAX_ATTEMPTS; $i++) {
+                    RateLimiter::hit($key, self::DECAY_SECONDS);
+                }
+
+                $seconds = RateLimiter::availableIn($key);
+
+                $this->flashThrottle($seconds, self::MAX_ATTEMPTS);
+
+                throw ValidationException::withMessages([
+                    'email' => "Too many login attempts. Please try again in {$seconds} seconds.",
+                ]);
+            }
+
+            $this->flashThrottle(0, $attempts);
+
+            throw ValidationException::withMessages([
+                'email' => 'This portal is for staff only. Please use the customer login page.',
+            ]);
+        }
+
+        // Block inactive / suspended accounts
         if (\in_array($user->status, ['inactive', 'suspended'], true)) {
             throw ValidationException::withMessages([
                 'email' => $user->status === 'suspended'

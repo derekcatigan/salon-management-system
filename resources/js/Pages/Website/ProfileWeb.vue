@@ -1,6 +1,6 @@
 <!-- resources\js\Pages\Website\ProfileWeb.vue -->
 <script setup>
-import { ref, watch } from "vue";
+import { ref, watch, computed } from "vue";
 import { Head, useForm, usePage } from "@inertiajs/vue3";
 import WebLayout from "@/Layouts/WebLayout.vue";
 
@@ -30,6 +30,16 @@ const submitProfile = () => {
         preserveScroll: true,
     });
 };
+
+/* ------------------------------------------------------------------ */
+/* First-visit helper                                                 */
+/* ------------------------------------------------------------------ */
+const isNewProfile = computed(() => {
+    const p = props.profile;
+    return (
+        !p.firstname && !p.lastname && !p.contact && !p.birthdate && !p.address
+    );
+});
 
 /* ------------------------------------------------------------------ */
 /* Password form                                                      */
@@ -274,6 +284,36 @@ const initials = () => {
                                 >
                                     Update your name, contact, and address.
                                 </p>
+                            </div>
+
+                            <!-- First-visit welcome banner -->
+                            <div
+                                v-if="isNewProfile"
+                                class="mb-5 rounded-md border p-4 flex items-start gap-3"
+                                style="
+                                    background-color: #fdf0f3;
+                                    border-color: #f4d9dd;
+                                    color: #7a2f3d;
+                                "
+                            >
+                                <i
+                                    class="hgi hgi-stroke hgi-rounded hgi-user-circle text-xl shrink-0 mt-0.5"
+                                    style="color: #c9a44c"
+                                ></i>
+                                <div class="min-w-0">
+                                    <p
+                                        class="font-semibold text-sm leading-tight"
+                                    >
+                                        Welcome — let's finish setting up your
+                                        account.
+                                    </p>
+                                    <p class="text-xs mt-1 opacity-80">
+                                        Add your name, contact, and a few
+                                        details below so we can reach you about
+                                        your appointments. You can update these
+                                        any time.
+                                    </p>
+                                </div>
                             </div>
 
                             <form

@@ -64,6 +64,24 @@ function clearFilters() {
 }
 
 /* ------------------------------------------------------------------ */
+/* Export                                                             */
+/* ------------------------------------------------------------------ */
+const exportReport = (type) => {
+    const params = new URLSearchParams();
+    if (from.value) params.set("from", from.value);
+    if (to.value) params.set("to", to.value);
+    if (payment.value) params.set("payment", payment.value);
+    if (cashierId.value) params.set("cashier_id", cashierId.value);
+
+    const routeName =
+        type === "excel"
+            ? "report.sales.export.excel"
+            : "report.sales.export.pdf";
+
+    window.location.href = `${route(routeName)}?${params.toString()}`;
+};
+
+/* ------------------------------------------------------------------ */
 /* Helpers                                                            */
 /* ------------------------------------------------------------------ */
 function money(n) {
@@ -149,6 +167,28 @@ const hasTransactions = computed(
                     to
                     <strong>{{ formatDate(filters.to) }}</strong>
                 </p>
+            </div>
+
+            <!-- EXPORT BUTTONS -->
+            <div class="flex gap-2">
+                <button
+                    type="button"
+                    class="btn btn-sm gap-2 shadow"
+                    @click="exportReport('excel')"
+                >
+                    <i
+                        class="hgi hgi-stroke hgi-rounded hgi-file-spreadsheet"
+                    ></i>
+                    Excel
+                </button>
+                <button
+                    type="button"
+                    class="btn btn-sm gap-2 shadow"
+                    @click="exportReport('pdf')"
+                >
+                    <i class="hgi hgi-stroke hgi-rounded hgi-pdf-02"></i>
+                    PDF
+                </button>
             </div>
         </div>
 

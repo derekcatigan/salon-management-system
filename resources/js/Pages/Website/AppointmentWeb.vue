@@ -155,6 +155,11 @@ const confirmBooking = () => {
             form.reset("service_id", "booking_date", "time_slot", "notes");
             selectedService.value = null;
         },
+        onError: () => {
+            form.time_slot = "";
+            form.service_id = null;
+            selectedService.value = null;
+        },
     });
 };
 </script>
@@ -486,12 +491,26 @@ const confirmBooking = () => {
                                         >
                                             Pick one on the left to continue.
                                         </p>
-                                        <p
+                                        <div
                                             v-if="form.errors.service_id"
-                                            class="text-error text-xs mt-1"
+                                            class="mt-3 rounded-md border px-3 py-2 text-xs"
+                                            style="
+                                                background-color: #fdf0f3;
+                                                border-color: #f4d9dd;
+                                                color: #7a2f3d;
+                                            "
+                                            role="alert"
                                         >
-                                            {{ form.errors.service_id }}
-                                        </p>
+                                            <div class="flex items-start gap-2">
+                                                <i
+                                                    class="hgi hgi-stroke hgi-rounded hgi-information-circle text-sm mt-0.5 shrink-0"
+                                                    style="color: #c9a44c"
+                                                ></i>
+                                                <span>{{
+                                                    form.errors.service_id
+                                                }}</span>
+                                            </div>
+                                        </div>
                                     </div>
                                     <button
                                         v-if="selectedService"
@@ -681,24 +700,26 @@ const confirmBooking = () => {
                                                 form.errors.booking_date,
                                         }"
                                     />
-                                    <p
-                                        v-if="
-                                            form.booking_date &&
-                                            isDateFullyBlocked(
-                                                form.booking_date,
-                                            )
-                                        "
-                                        class="text-error text-xs"
-                                    >
-                                        This date is fully booked. Please choose
-                                        another day.
-                                    </p>
-                                    <p
+                                    <div
                                         v-if="form.errors.booking_date"
-                                        class="text-error text-xs"
+                                        class="rounded-md border px-3 py-2 text-xs"
+                                        style="
+                                            background-color: #fdf0f3;
+                                            border-color: #f4d9dd;
+                                            color: #7a2f3d;
+                                        "
+                                        role="alert"
                                     >
-                                        {{ form.errors.booking_date }}
-                                    </p>
+                                        <div class="flex items-start gap-2">
+                                            <i
+                                                class="hgi hgi-stroke hgi-rounded hgi-information-circle text-sm mt-0.5 shrink-0"
+                                                style="color: #c9a44c"
+                                            ></i>
+                                            <span>{{
+                                                form.errors.booking_date
+                                            }}</span>
+                                        </div>
+                                    </div>
                                 </div>
 
                                 <!-- Time -->
@@ -771,12 +792,26 @@ const confirmBooking = () => {
                                             {{ slot }}
                                         </button>
                                     </div>
-                                    <p
+                                    <div
                                         v-if="form.errors.time_slot"
-                                        class="text-error text-xs"
+                                        class="rounded-md border px-3 py-2 text-xs"
+                                        style="
+                                            background-color: #fdf0f3;
+                                            border-color: #f4d9dd;
+                                            color: #7a2f3d;
+                                        "
+                                        role="alert"
                                     >
-                                        {{ form.errors.time_slot }}
-                                    </p>
+                                        <div class="flex items-start gap-2">
+                                            <i
+                                                class="hgi hgi-stroke hgi-rounded hgi-information-circle text-sm mt-0.5 shrink-0"
+                                                style="color: #c9a44c"
+                                            ></i>
+                                            <span>{{
+                                                form.errors.time_slot
+                                            }}</span>
+                                        </div>
+                                    </div>
                                 </div>
 
                                 <!-- Notes -->

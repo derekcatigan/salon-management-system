@@ -42,17 +42,11 @@ const submit = () => {
             >
                 <div>
                     <div class="flex items-center gap-2.5 mb-8">
-                        <div
+                        <img
+                            src="/public/assets/logos/SalonLogo.jpg"
+                            alt="Salon Logo"
                             class="w-9 h-9 rounded-md flex items-center justify-center shrink-0"
-                            style="background-color: #f9d9e0"
-                        >
-                            <span
-                                class="text-[10px] font-semibold tracking-wider uppercase"
-                                style="color: #a06b76"
-                            >
-                                Logo
-                            </span>
-                        </div>
+                        />
                         <span class="text-base font-semibold tracking-tight">
                             MI Bella Vida
                         </span>
@@ -74,20 +68,11 @@ const submit = () => {
                     </p>
                 </div>
 
-                <div
+                <img
+                    src="/public/assets/images/Pic03.jpg"
+                    alt="Salon Pic 02"
                     class="mt-10 aspect-square w-full max-w-xs mx-auto rounded-lg flex items-center justify-center"
-                    style="background-color: #ffffff"
-                >
-                    <div
-                        class="text-center"
-                        style="color: #b88290; opacity: 0.6"
-                    >
-                        <i
-                            class="hgi hgi-stroke hgi-rounded hgi-image-01 text-5xl"
-                        ></i>
-                        <p class="mt-2 text-xs font-medium">Register image</p>
-                    </div>
-                </div>
+                />
 
                 <p class="mt-8 text-xs" style="color: #a68888">
                     &copy; {{ new Date().getFullYear() }} MI Bella Vida. All

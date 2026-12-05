@@ -137,7 +137,7 @@ class AccountController extends Controller
 
         $rules = [
             'email' => ['required', 'string', 'email:rfc,dns', 'max:255', $emailUnique],
-            'role' => ['required', Rule::in(['admin', 'staff', 'cashier'])],
+            'role' => ['required', Rule::in(['admin', 'staff', 'customer'])],
             'status' => ['required', Rule::in(['active', 'inactive', 'suspended'])],
 
             'profile.firstname' => ['required', 'string', 'min:2', 'max:100', 'regex:/^[\p{L}\s\'\-\.]+$/u'],

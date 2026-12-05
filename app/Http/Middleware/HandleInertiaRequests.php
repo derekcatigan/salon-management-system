@@ -46,6 +46,9 @@ class HandleInertiaRequests extends Middleware
             'flash' => fn () => [
                 'error' => session('error'),
                 'success' => session('success'),
+                'demo_otp' => fn () => $request->session()->get('demo_otp'),
+                'demo_otp_expires_in' => fn () => $request->session()->get('demo_otp_expires_in'),
+                'otp_id' => fn () => $request->session()->get('otp_id'),
             ],
 
             'throttle' => fn () => [

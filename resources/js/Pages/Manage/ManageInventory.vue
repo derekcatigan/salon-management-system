@@ -1,4 +1,4 @@
-<!-- resources/js/Pages/Manage/ManageInventory.vue -->
+<!-- resources\js\Pages\Manage\ManageInventory.vue -->
 <script setup>
 import { ref, computed, watch } from "vue";
 import { router, useForm, usePage } from "@inertiajs/vue3";
@@ -67,7 +67,6 @@ function toggleSort(field) {
 /* ------------------------------------------------------------------ */
 const showFormModal = ref(false);
 const editingProduct = ref(null);
-const processing = ref(false);
 
 const form = useForm({
     sku: "",
@@ -89,6 +88,7 @@ function openCreateModal() {
     editingProduct.value = null;
     form.reset();
     form.clearErrors();
+    form.sellable = true;
     showFormModal.value = true;
 }
 
@@ -117,20 +117,29 @@ function closeFormModal() {
 }
 
 function submitForm() {
+    // Non-admin users don't send stock or reorder_level at all —
+    // the backend also strips them, but this keeps the payload clean.
+    const payload = { ...form.data() };
+    if (!isAdmin.value) {
+        delete payload.stock;
+        delete payload.reorder_level;
+    }
+
+    const opts = {
+        preserveScroll: true,
+        onSuccess: () => closeFormModal(),
+        onError: (errors) =>
+            Object.values(errors).forEach((e) => toast.error(e)),
+    };
+
     if (isEditing.value) {
-        form.put(route("manage.inventory.update", editingProduct.value.id), {
-            preserveScroll: true,
-            onSuccess: () => closeFormModal(),
-            onError: (errors) =>
-                Object.values(errors).forEach((e) => toast.error(e)),
-        });
+        router.put(
+            route("manage.inventory.update", editingProduct.value.id),
+            payload,
+            opts,
+        );
     } else {
-        form.post(route("manage.inventory.store"), {
-            preserveScroll: true,
-            onSuccess: () => closeFormModal(),
-            onError: (errors) =>
-                Object.values(errors).forEach((e) => toast.error(e)),
-        });
+        router.post(route("manage.inventory.store"), payload, opts);
     }
 }
 
@@ -265,19 +274,11 @@ function stockBarWidth(p) {
     const max = Math.max(p.reorder_level * 5, 1);
     return Math.min(100, (p.stock / max) * 100) + "%";
 }
-
-/* ------------------------------------------------------------------ */
-/* Pagination links with ellipsis                                      */
-/* ------------------------------------------------------------------ */
-const paginationLinks = computed(() => {
-    const links = props.products.links ?? [];
-    return links;
-});
 </script>
 
 <template>
     <div class="mx-auto max-w-7xl space-y-4 p-3 sm:p-5 lg:p-6">
-        <!-- ============================ Header ============================ -->
+        <!-- Header -->
         <div
             class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
         >
@@ -291,21 +292,6 @@ const paginationLinks = computed(() => {
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
-                <button type="button" class="btn btn-xs sm:btn-sm btn-outline">
-                    <svg
-                        class="h-3.5 w-3.5"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                    >
-                        <path
-                            d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"
-                        />
-                    </svg>
-                    Export
-                </button>
-
                 <button
                     v-if="isAdmin"
                     type="button"
@@ -326,7 +312,7 @@ const paginationLinks = computed(() => {
             </div>
         </div>
 
-        <!-- ============================ Stats ============================ -->
+        <!-- Stats -->
         <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <div class="rounded-xl bg-base-100/60 p-3 sm:p-4">
                 <div class="flex items-center justify-between">
@@ -417,7 +403,7 @@ const paginationLinks = computed(() => {
             </div>
         </div>
 
-        <!-- ============================ Toolbar ============================ -->
+        <!-- Toolbar -->
         <div class="rounded-xl bg-base-100/60 p-3 sm:p-4">
             <div
                 class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between"
@@ -475,7 +461,7 @@ const paginationLinks = computed(() => {
             </div>
         </div>
 
-        <!-- ============================ Empty state ============================ -->
+        <!-- Empty state -->
         <div
             v-if="!products.data.length"
             class="rounded-xl bg-base-100/60 p-10 text-center"
@@ -498,7 +484,7 @@ const paginationLinks = computed(() => {
             </p>
         </div>
 
-        <!-- ============================ Grid ============================ -->
+        <!-- Grid -->
         <div
             v-else
             class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
@@ -574,7 +560,8 @@ const paginationLinks = computed(() => {
 
                 <div class="mt-3 border-t border-base-200/70 pt-3">
                     <div class="flex items-center justify-between gap-2">
-                        <!-- Quick stock adjust -->
+                        <!-- Quick stock adjust: available to admin AND staff
+                             (staff need it for receiving / walk-in sales) -->
                         <div class="join">
                             <button
                                 type="button"
@@ -632,6 +619,7 @@ const paginationLinks = computed(() => {
                                 </svg>
                             </button>
                             <button
+                                v-if="isAdmin"
                                 type="button"
                                 class="btn btn-xs btn-ghost text-error"
                                 title="Delete"
@@ -655,7 +643,7 @@ const paginationLinks = computed(() => {
             </div>
         </div>
 
-        <!-- ============================ Pagination ============================ -->
+        <!-- Pagination -->
         <div
             v-if="products.data.length"
             class="flex flex-col items-center justify-between gap-3 rounded-xl bg-base-100/60 p-3 text-xs sm:flex-row sm:p-4"
@@ -672,15 +660,12 @@ const paginationLinks = computed(() => {
 
             <div class="join">
                 <template v-for="(link, i) in products.links" :key="i">
-                    <!-- Ellipsis -->
                     <button
                         v-if="link.label === '...'"
                         class="btn btn-xs sm:btn-sm join-item btn-disabled"
                     >
                         …
                     </button>
-
-                    <!-- Previous / Next -->
                     <button
                         v-else-if="i === 0"
                         class="btn btn-xs sm:btn-sm join-item"
@@ -705,8 +690,6 @@ const paginationLinks = computed(() => {
                     >
                         »
                     </button>
-
-                    <!-- Numbered pages -->
                     <button
                         v-else
                         class="btn btn-xs sm:btn-sm join-item"
@@ -724,7 +707,7 @@ const paginationLinks = computed(() => {
         </div>
     </div>
 
-    <!-- ============================ Create / Edit Modal ============================ -->
+    <!-- Create / Edit modal -->
     <dialog class="modal" :class="{ 'modal-open': showFormModal }">
         <div
             class="modal-box w-11/12 max-w-2xl p-4 sm:p-6 max-h-[90vh] overflow-y-auto"
@@ -877,7 +860,8 @@ const paginationLinks = computed(() => {
                     </label>
                 </div>
 
-                <div class="form-control">
+                <!-- Stock: admin-only input -->
+                <div v-if="isAdmin" class="form-control">
                     <label class="label py-0.5"
                         ><span class="label-text text-xs">Stock</span></label
                     >
@@ -895,7 +879,8 @@ const paginationLinks = computed(() => {
                     </label>
                 </div>
 
-                <div class="form-control">
+                <!-- Reorder level: admin-only input -->
+                <div v-if="isAdmin" class="form-control">
                     <label class="label py-0.5"
                         ><span class="label-text text-xs"
                             >Reorder Level</span
@@ -918,6 +903,7 @@ const paginationLinks = computed(() => {
                     </label>
                 </div>
 
+                <!-- Sellable toggle: visible to admin + staff -->
                 <div class="form-control sm:col-span-2">
                     <label
                         class="label cursor-pointer justify-start gap-3 py-1"
@@ -936,6 +922,11 @@ const paginationLinks = computed(() => {
                                 items not for sale.
                             </p>
                         </div>
+                    </label>
+                    <label v-if="form.errors.sellable" class="label py-0.5">
+                        <span class="label-text-alt text-[10px] text-error">{{
+                            form.errors.sellable
+                        }}</span>
                     </label>
                 </div>
 
@@ -983,7 +974,7 @@ const paginationLinks = computed(() => {
         </form>
     </dialog>
 
-    <!-- ============================ Delete Modal ============================ -->
+    <!-- Delete modal -->
     <dialog class="modal" :class="{ 'modal-open': showDeleteModal }">
         <div class="modal-box w-11/12 max-w-md p-4 sm:p-6">
             <div class="flex items-start gap-3">
@@ -1045,7 +1036,7 @@ const paginationLinks = computed(() => {
         </form>
     </dialog>
 
-    <!-- ============================ Stock Adjustment Modal ============================ -->
+    <!-- Stock Adjustment modal (admin + staff) -->
     <dialog class="modal" :class="{ 'modal-open': showAdjustModal }">
         <div class="modal-box w-11/12 max-w-md p-4 sm:p-6">
             <div class="flex items-center justify-between mb-1">
@@ -1070,7 +1061,6 @@ const paginationLinks = computed(() => {
             </div>
             <div class="divider my-1"></div>
 
-            <!-- Product summary -->
             <div class="rounded-lg bg-base-200/40 p-3">
                 <p class="text-xs font-semibold">
                     {{ adjustingProduct?.name }}
@@ -1090,7 +1080,6 @@ const paginationLinks = computed(() => {
                 </div>
             </div>
 
-            <!-- Quantity input -->
             <div class="form-control mt-3">
                 <label class="label py-0.5">
                     <span class="label-text text-xs">
@@ -1109,18 +1098,8 @@ const paginationLinks = computed(() => {
                     "
                     class="input input-sm input-bordered w-full text-sm font-bold"
                 />
-                <label class="label py-0.5">
-                    <span class="label-text-alt text-[10px] opacity-60">
-                        {{
-                            adjustDirection === "add"
-                                ? "Will be added to current stock"
-                                : "Will be deducted from current stock"
-                        }}
-                    </span>
-                </label>
             </div>
 
-            <!-- Preview new stock -->
             <div
                 class="mt-3 flex items-center justify-between rounded-lg bg-base-200/40 px-3 py-2 text-sm"
             >
@@ -1146,7 +1125,6 @@ const paginationLinks = computed(() => {
                 </span>
             </div>
 
-            <!-- Optional reason -->
             <div class="form-control mt-3">
                 <label class="label py-0.5">
                     <span class="label-text text-xs">Reason (optional)</span>
