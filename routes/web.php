@@ -10,6 +10,7 @@ use App\Http\Controllers\Dashboard\StaffDashboardController;
 use App\Http\Controllers\Manage\AccountController;
 use App\Http\Controllers\Manage\BookingController;
 use App\Http\Controllers\Manage\InventoryController;
+use App\Http\Controllers\Manage\PromoController;
 use App\Http\Controllers\Manage\ScheduleController;
 use App\Http\Controllers\Manage\ServiceController;
 use App\Http\Controllers\Notification\NotificationController;
@@ -175,6 +176,13 @@ Route::middleware('auth')->group(function () {
             Route::patch('/manage/booking/{booking}/status', 'updateStatus')->name('manage.booking.status');
         });
 
+        Route::controller(PromoController::class)->group(function () {
+            Route::get('/manage/promo', 'index')->name('manage.promo.index');
+            Route::post('/manage/promo', 'store')->name('manage.promo.store');
+            Route::put('/manage/promo/{promo}', 'update')->name('manage.promo.update');
+            Route::delete('/manage/promo/{promo}', 'destroy')->name('manage.promo.destroy');
+        });
+
         Route::controller(ReportController::class)->group(function () {
             Route::get('/reports', 'index')->name('report.view.index');
             Route::get('/reports/inventory', 'inventory')->name('report.inventory.index');
@@ -198,6 +206,8 @@ Route::middleware('auth')->group(function () {
     Route::middleware('role:customer')->group(function () {
         Route::post('/mi-bella-la-vida/book-appointment', [AppointmentController::class, 'store'])
             ->name('appointment.web.store');
+        Route::patch('/mi-bella-la-vida/book-appointment/{booking}', [AppointmentController::class, 'update'])
+            ->name('appointment.web.update');
 
         Route::controller(AppointmentHistoryController::class)->group(function () {
             Route::get('/mi-bella-la-vida/view-appointment-history', 'index')->name('appointment.history.index');

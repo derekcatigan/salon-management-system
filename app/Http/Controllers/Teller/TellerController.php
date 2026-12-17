@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Booking;
 use App\Models\Denomination;
 use App\Models\Product;
+use App\Models\Promo;
 use App\Models\Sale;
 use App\Models\SaleItem;
 use App\Models\Service;
@@ -23,28 +24,87 @@ class TellerController extends Controller
         $businessDate = now()->toDateString();
         $cashierId = Auth::id();
 
-        /* ------------------------------------------------------------------ */
         /* Catalog */
-        /* ------------------------------------------------------------------ */
         $services = Service::active()
             ->orderBy('category')
             ->orderBy('name')
-            ->get()
-            ->map(fn (Service $s) => [
-                'id' => $s->id,
-                'name' => $s->name,
-                'category' => $s->category,
-                'price' => (float) $s->price,
-                'duration_minutes' => $s->duration_minutes,
-            ]);
+            ->get();
 
         $products = Product::query()
             ->sellable()
             ->where('stock', '>', 0)
             ->orderBy('category')
             ->orderBy('name')
-            ->get()
-            ->map(fn (Product $p) => [
+            ->get();
+
+        /* Active promos */
+        $promos = Promo::query()
+            ->active()
+            ->with('targets')
+            ->orderByDesc('value')
+            ->get();
+
+        $promoPayload = $promos->map(fn ($p) => [
+            'id' => $p->id,
+            'code' => $p->code,
+            'title' => $p->title,
+            'description' => $p->description,
+            'type' => $p->type,
+            'value' => (float) $p->value,
+            'min_amount' => $p->min_amount !== null ? (float) $p->min_amount : null,
+            'max_discount' => $p->max_discount !== null ? (float) $p->max_discount : null,
+            'applies_to' => $p->applies_to,
+            'starts_at' => $p->starts_at->format('Y-m-d'),
+            'ends_at' => $p->ends_at->format('Y-m-d'),
+            'targets' => $p->targets->map(fn ($t) => [
+                'target_id' => $t->target_id,
+                'target_type' => $t->target_type,
+            ])->values(),
+        ]);
+
+        $bestPromo = function ($model, string $kind) use ($promos) {
+            $bestDiscount = 0.0;
+            $bestPromo = null;
+
+            foreach ($promos as $promo) {
+                $applies = $kind === 'service'
+                    ? $promo->appliesToService($model->id)
+                    : $promo->appliesToProduct($model->id);
+
+                if (! $applies) {
+                    continue;
+                }
+
+                $d = $promo->discountFor((float) $model->price);
+                if ($d > $bestDiscount) {
+                    $bestDiscount = $d;
+                    $bestPromo = $promo;
+                }
+            }
+
+            return [$bestDiscount, $bestPromo];
+        };
+
+        $serviceTiles = $services->map(function (Service $s) use ($bestPromo) {
+            [$discount, $promo] = $bestPromo($s, 'service');
+
+            return [
+                'id' => $s->id,
+                'name' => $s->name,
+                'category' => $s->category,
+                'price' => (float) $s->price,
+                'duration_minutes' => $s->duration_minutes,
+                'discounted_price' => round((float) $s->price - $discount, 2),
+                'discount_amount' => round($discount, 2),
+                'promo_code' => $promo?->code,
+                'promo_title' => $promo?->title,
+            ];
+        });
+
+        $productTiles = $products->map(function (Product $p) use ($bestPromo) {
+            [$discount, $promo] = $bestPromo($p, 'product');
+
+            return [
                 'id' => $p->id,
                 'sku' => $p->sku,
                 'name' => $p->name,
@@ -53,11 +113,14 @@ class TellerController extends Controller
                 'price' => (float) $p->price,
                 'stock' => $p->stock,
                 'unit' => $p->unit,
-            ]);
+                'discounted_price' => round((float) $p->price - $discount, 2),
+                'discount_amount' => round($discount, 2),
+                'promo_code' => $promo?->code,
+                'promo_title' => $promo?->title,
+            ];
+        });
 
-        /* ------------------------------------------------------------------ */
         /* Confirmed appointments */
-        /* ------------------------------------------------------------------ */
         $confirmed = Booking::query()
             ->where('status', BookingStatusEnum::Confirmed->value)
             ->whereDate('booking_date', '>=', $businessDate)
@@ -65,40 +128,47 @@ class TellerController extends Controller
             ->orderBy('time_slot')
             ->limit(50)
             ->get()
-            ->map(fn (Booking $b) => [
-                'id' => $b->id,
-                'reference_no' => $b->reference_no,
-                'full_name' => $b->full_name,
-                'phone' => $b->phone,
-                'service_name' => $b->service_name,
-                'service_category' => $b->service_category,
-                'service_price' => (float) $b->service_price,
-                'service_duration' => $b->service_duration,
-                'booking_date' => $b->booking_date->format('Y-m-d'),
-                'time_slot' => $b->time_slot,
-            ]);
+            ->map(function (Booking $b) use ($promos) {
+                $bestDiscount = 0.0;
+                $bestPromo = null;
 
-        /* ------------------------------------------------------------------ */
+                foreach ($promos as $promo) {
+                    if (! $promo->appliesToService($b->service_id)) {
+                        continue;
+                    }
+                    $d = $promo->discountFor((float) $b->service_price);
+                    if ($d > $bestDiscount) {
+                        $bestDiscount = $d;
+                        $bestPromo = $promo;
+                    }
+                }
+
+                return [
+                    'id' => $b->id,
+                    'reference_no' => $b->reference_no,
+                    'full_name' => $b->full_name,
+                    'phone' => $b->phone,
+                    'service_id' => $b->service_id,
+                    'service_name' => $b->service_name,
+                    'service_category' => $b->service_category,
+                    'service_price' => (float) $b->service_price,
+                    'service_duration' => $b->service_duration,
+                    'booking_date' => $b->booking_date->format('Y-m-d'),
+                    'time_slot' => $b->time_slot,
+                    'discounted_price' => round((float) $b->service_price - $bestDiscount, 2),
+                    'discount_amount' => round($bestDiscount, 2),
+                    'promo_code' => $bestPromo?->code,
+                ];
+            });
+
         /* Sales */
-        /* ------------------------------------------------------------------ */
         $todaySales = Sale::query()
             ->where('cashier_id', $cashierId)
             ->where('status', 'completed')
             ->whereDate('business_date', $businessDate)
             ->get();
 
-        /* ------------------------------------------------------------------ */
         /* Drawer movements */
-        /* */
-        /* Cash beginning is the only opening amount. Everything after that */
-        /* (both manual and sale-driven) is recorded as cash_in / cash_out. */
-        /* A cash sale with change therefore produces BOTH: */
-        /*   - cash_in  = amount_paid  (bills physically received) */
-        /*   - cash_out = change_due   (bills physically returned) */
-        /* */
-        /* The expected drawer is simply: */
-        /*   beginning + total cash_in − total cash_out */
-        /* ------------------------------------------------------------------ */
         $cashBeginning = (float) Denomination::query()
             ->where('cashier_id', $cashierId)
             ->where('type', 'cash_beginning')
@@ -138,23 +208,11 @@ class TellerController extends Controller
             ->latest()
             ->first();
 
-        /* Net cash sales (informational; equals sum of cash sale totals) */
-        $cashSalesNet = (float) $todaySales
-            ->where('payment_method', 'cash')
-            ->sum('total');
-
-        /* ------------------------------------------------------------------ */
-        /* Expected drawer */
-        /*   = beginning + (all cash in) − (all cash out) */
-        /* ------------------------------------------------------------------ */
+        $cashSalesNet = (float) $todaySales->where('payment_method', 'cash')->sum('total');
         $expectedDrawer = $cashBeginning + $cashInTotal - $cashOutTotal;
 
-        /* ------------------------------------------------------------------ */
-        /* Counted & variance */
-        /* ------------------------------------------------------------------ */
         $countedAmount = $drawerCount ? (float) $drawerCount->amount : null;
         $hasDrawerCount = $countedAmount !== null;
-
         $variance = $hasDrawerCount ? round($countedAmount - $expectedDrawer, 2) : null;
 
         $varianceState = match (true) {
@@ -171,9 +229,10 @@ class TellerController extends Controller
             ->exists();
 
         return Inertia::render('Teller/Teller', [
-            'services' => $services,
-            'products' => $products,
+            'services' => $serviceTiles,
+            'products' => $productTiles,
             'confirmedAppointments' => $confirmed,
+            'promos' => $promoPayload,
             'recentSales' => $todaySales
                 ->sortByDesc('created_at')
                 ->take(10)
@@ -187,13 +246,9 @@ class TellerController extends Controller
                 ]),
             'stats' => [
                 'business_date' => $businessDate,
-
-                /* sales */
                 'today_count' => $todaySales->count(),
                 'today_revenue' => (float) $todaySales->sum('total'),
                 'cash_sales_net' => $cashSalesNet,
-
-                /* drawer */
                 'cash_beginning' => $cashBeginning,
                 'cash_in_total' => $cashInTotal,
                 'cash_out_total' => $cashOutTotal,
@@ -203,8 +258,6 @@ class TellerController extends Controller
                 'counted_amount' => $countedAmount,
                 'variance' => $variance,
                 'variance_state' => $varianceState,
-
-                /* flags */
                 'has_beginning' => $hasBeginning,
                 'has_drawer_count' => $hasDrawerCount,
                 'confirmed_appointments' => $confirmed->count(),
@@ -214,9 +267,6 @@ class TellerController extends Controller
 
     public function checkout(Request $request)
     {
-        /* ------------------------------------------------------------------ */
-        /* 1. Validate */
-        /* ------------------------------------------------------------------ */
         $data = $request->validate([
             'items' => ['nullable', 'array'],
             'items.*.item_type' => ['required_with:items', 'in:service,product'],
@@ -231,9 +281,13 @@ class TellerController extends Controller
             'payment_method' => ['required', 'in:cash,card,gcash,other'],
             'notes' => ['nullable', 'string', 'max:500'],
 
-            /* Cash breakdown of what the customer handed over (display only) */
             'denomination' => ['nullable', 'array'],
             'denomination.*' => ['nullable', 'integer', 'min:0'],
+
+            'applied_promos' => ['nullable', 'array'],
+            'applied_promos.*.code' => ['required_with:applied_promos', 'string'],
+            'applied_promos.*.title' => ['nullable', 'string'],
+            'applied_promos.*.amount' => ['required_with:applied_promos', 'numeric', 'min:0'],
         ]);
 
         $hasItems = ! empty($data['items']);
@@ -250,11 +304,9 @@ class TellerController extends Controller
 
             $businessDate = now()->toDateString();
             $resolved = [];
-            $subtotal = 0;
+            $promos = Promo::query()->active()->with('targets')->get();
 
-            /* ------------------------------------------------------------------ */
-            /* 2. Resolve services / products */
-            /* ------------------------------------------------------------------ */
+            /* Resolve services / products */
             foreach ($data['items'] ?? [] as $row) {
                 $quantity = (int) $row['quantity'];
 
@@ -267,6 +319,7 @@ class TellerController extends Controller
                         'item_id' => $service->id,
                         'item_name' => $service->name,
                         'item_sku' => null,
+                        'base_price' => $unitPrice,
                         'unit_price' => $unitPrice,
                         'quantity' => $quantity,
                         'line_total' => $unitPrice * $quantity,
@@ -292,6 +345,7 @@ class TellerController extends Controller
                         'item_id' => $product->id,
                         'item_name' => $product->name,
                         'item_sku' => $product->sku,
+                        'base_price' => $unitPrice,
                         'unit_price' => $unitPrice,
                         'quantity' => $quantity,
                         'line_total' => $unitPrice * $quantity,
@@ -299,13 +353,9 @@ class TellerController extends Controller
 
                     $product->decrement('stock', $quantity);
                 }
-
-                $subtotal += end($resolved)['line_total'];
             }
 
-            /* ------------------------------------------------------------------ */
-            /* 3. Resolve appointments → SaleItems */
-            /* ------------------------------------------------------------------ */
+            /* Resolve appointments → SaleItems */
             $bookingsForSale = collect();
             if ($hasBookings) {
                 $bookingsForSale = Booking::query()
@@ -322,51 +372,124 @@ class TellerController extends Controller
                         'item_id' => $booking->service_id ?? $booking->id,
                         'item_name' => $booking->service_name,
                         'item_sku' => $booking->reference_no,
+                        'base_price' => $unitPrice,
                         'unit_price' => $unitPrice,
                         'quantity' => 1,
                         'line_total' => $unitPrice,
                     ];
-
-                    $subtotal += $unitPrice;
                 }
             }
 
-            $discount = (float) ($data['discount'] ?? 0);
-            $total = max(0, $subtotal - $discount);
-            $amountPaid = (float) $data['amount_paid'];
+            /* Apply promos — best promo per line */
+            $promoDiscount = 0.0;
+            $appliedPromos = [];
 
+            foreach ($resolved as &$line) {
+                $model = $line['item_type'] === 'service'
+                    ? Service::find($line['item_id'])
+                    : Product::find($line['item_id']);
+
+                if (! $model) {
+                    continue;
+                }
+
+                $bestDiscountPerUnit = 0.0;
+                $best = null;
+
+                foreach ($promos as $promo) {
+                    $applies = $line['item_type'] === 'service'
+                        ? $promo->appliesToService($model->id)
+                        : $promo->appliesToProduct($model->id);
+
+                    if (! $applies) {
+                        continue;
+                    }
+
+                    $d = $promo->discountFor((float) $line['base_price']);
+                    if ($d > $bestDiscountPerUnit) {
+                        $bestDiscountPerUnit = $d;
+                        $best = $promo;
+                    }
+                }
+
+                $lineDiscount = round($bestDiscountPerUnit * $line['quantity'], 2);
+
+                if ($best && $lineDiscount > 0) {
+                    $line['unit_price'] = round((float) $line['base_price'] - $bestDiscountPerUnit, 2);
+                    $line['line_total'] = round($line['unit_price'] * $line['quantity'], 2);
+
+                    $promoDiscount += $lineDiscount;
+
+                    if (! isset($appliedPromos[$best->id])) {
+                        $appliedPromos[$best->id] = [
+                            'id' => $best->id,
+                            'code' => $best->code,
+                            'title' => $best->title,
+                            'amount' => 0.0,
+                        ];
+                    }
+                    $appliedPromos[$best->id]['amount'] = round(
+                        $appliedPromos[$best->id]['amount'] + $lineDiscount, 2
+                    );
+                }
+            }
+            unset($line);
+
+            $promoDiscount = round($promoDiscount, 2);
+
+            /* Totals */
+            $subtotalBeforePromo = 0.0;
+            $subtotalAfterPromo = 0.0;
+            foreach ($resolved as $line) {
+                $subtotalBeforePromo += $line['base_price'] * $line['quantity'];
+                $subtotalAfterPromo += $line['line_total'];
+            }
+            $subtotalBeforePromo = round($subtotalBeforePromo, 2);
+            $subtotalAfterPromo = round($subtotalAfterPromo, 2);
+
+            $manualDiscount = (float) ($data['discount'] ?? 0);
+            $totalDiscount = round($promoDiscount + $manualDiscount, 2);
+            $total = max(0, round($subtotalAfterPromo - $manualDiscount, 2));
+
+            $amountPaid = (float) $data['amount_paid'];
             if ($amountPaid < $total) {
                 throw ValidationException::withMessages([
                     'amount_paid' => 'Amount paid is less than the total.',
                 ]);
             }
-
             $changeDue = round($amountPaid - $total, 2);
 
-            /* ------------------------------------------------------------------ */
-            /* 4. Create sale + line items */
-            /* ------------------------------------------------------------------ */
+            /* Sale */
             $sale = Sale::create([
                 'reference_no' => Sale::generateReference($businessDate),
                 'cashier_id' => Auth::id(),
                 'business_date' => $businessDate,
-                'subtotal' => $subtotal,
-                'discount' => $discount,
+                'subtotal' => $subtotalBeforePromo,
+                'discount' => $totalDiscount,
+                'promo_discount' => $promoDiscount,
                 'total' => $total,
                 'amount_paid' => $amountPaid,
                 'change_due' => $changeDue,
                 'payment_method' => $data['payment_method'],
                 'status' => 'completed',
                 'notes' => $data['notes'] ?? null,
+                'applied_promos' => array_values($appliedPromos) ?: null,
             ]);
 
             foreach ($resolved as $item) {
-                SaleItem::create(array_merge($item, ['sale_id' => $sale->id]));
+                SaleItem::create([
+                    'sale_id' => $sale->id,
+                    'item_type' => $item['item_type'],
+                    'item_id' => $item['item_id'],
+                    'item_name' => $item['item_name'],
+                    'item_sku' => $item['item_sku'],
+                    'unit_price' => $item['unit_price'],
+                    'quantity' => $item['quantity'],
+                    'line_total' => $item['line_total'],
+                ]);
             }
 
-            /* ------------------------------------------------------------------ */
-            /* 5. Mark linked bookings completed */
-            /* ------------------------------------------------------------------ */
+            /* Mark linked bookings completed */
             if ($bookingsForSale->isNotEmpty()) {
                 Booking::query()
                     ->whereIn('id', $bookingsForSale->pluck('id'))
@@ -374,15 +497,13 @@ class TellerController extends Controller
                     ->update(['status' => BookingStatusEnum::Completed->value]);
             }
 
-            /* ------------------------------------------------------------------ */
-            /* 6. Record cash drawer movements for cash sales */
-            /* */
-            /* The customer physically hands over `amount_paid` → cash_in. */
-            /* The cashier physically returns `change_due`     → cash_out. */
-            /* */
-            /* Both are persisted so the physical drawer reconciles exactly. */
-            /* Net effect = amount_paid − change_due = sale.total */
-            /* ------------------------------------------------------------------ */
+            /* Increment promo usage */
+            if (! empty($appliedPromos)) {
+                Promo::whereIn('id', array_keys($appliedPromos))
+                    ->increment('used_count');
+            }
+
+            /* Cash drawer movements */
             if ($data['payment_method'] === 'cash') {
                 $cashierId = Auth::id();
 
@@ -463,6 +584,8 @@ class TellerController extends Controller
             ]),
             'subtotal' => (float) $sale->subtotal,
             'discount' => (float) $sale->discount,
+            'promo_discount' => (float) ($sale->promo_discount ?? 0),
+            'applied_promos' => $sale->applied_promos,
             'total' => (float) $sale->total,
             'amount_paid' => (float) $sale->amount_paid,
             'change_due' => (float) $sale->change_due,

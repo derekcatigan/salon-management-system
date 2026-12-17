@@ -7,19 +7,22 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\Manage\ScheduleController;
 use App\Http\Requests\Website\StoreBookingRequest;
 use App\Models\Booking;
+use App\Models\BookingItem;
 use App\Models\BookingSchedule;
+use App\Models\Promo;
 use App\Models\Service;
 use Carbon\Carbon;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class AppointmentController extends Controller
 {
-    public function index(): Response
+    public function index(Request $request): Response
     {
         $from = now()->toDateString();
         $to = now()->addDays(60)->toDateString();
@@ -47,12 +50,8 @@ class AppointmentController extends Controller
             ])
             ->values();
 
-        $user = auth()->user();
-        $defaults = [
-            'full_name' => '',
-            'phone' => '',
-            'email' => '',
-        ];
+        $user = $request->user();
+        $defaults = ['full_name' => '', 'phone' => '', 'email' => ''];
 
         if ($user) {
             $profile = $user->profile;
@@ -69,14 +68,87 @@ class AppointmentController extends Controller
             ];
         }
 
+        // If the user came from "Edit booking", pre-fill the selection.
+        $editing = null;
+        if ($request->filled('edit')) {
+            $booking = Booking::with('items')
+                ->forCustomer($user?->id ?? '')
+                ->find($request->input('edit'));
+
+            if ($booking && $booking->isEditable()) {
+                $editing = [
+                    'id' => $booking->id,
+                    'reference_no' => $booking->reference_no,
+                    'service_ids' => $booking->items->pluck('service_id')->values(),
+                    'booking_date' => $booking->booking_date->format('Y-m-d'),
+                    'time_slot' => $booking->time_slot,
+                    'notes' => $booking->notes,
+                    'full_name' => $booking->full_name,
+                    'phone' => $booking->phone,
+                    'email' => $booking->email,
+                ];
+            }
+        }
+
+        $promos = Promo::query()
+            ->active()
+            ->with('targets')
+            ->orderByDesc('value')
+            ->get();
+
+        $promoPayload = $promos->map(fn ($p) => [
+            'id' => $p->id,
+            'code' => $p->code,
+            'title' => $p->title,
+            'description' => $p->description,
+            'type' => $p->type,
+            'value' => (float) $p->value,
+            'min_amount' => $p->min_amount !== null ? (float) $p->min_amount : null,
+            'max_discount' => $p->max_discount !== null ? (float) $p->max_discount : null,
+            'applies_to' => $p->applies_to,
+            'starts_at' => $p->starts_at->format('Y-m-d'),
+            'ends_at' => $p->ends_at->format('Y-m-d'),
+            'targets' => $p->targets->map(fn ($t) => [
+                'target_id' => $t->target_id,
+                'target_type' => $t->target_type,
+            ])->values(),
+        ]);
+
+        // Attach discounted price to each service
+        $servicesWithDiscount = $services->map(function ($s) use ($promos) {
+            $service = Service::find($s['id']);
+            $bestDiscount = 0;
+            $bestPromo = null;
+
+            foreach ($promos as $promo) {
+                if (! $promo->appliesToService($service->id)) {
+                    continue;
+                }
+                $discount = $promo->discountFor((float) $service->price);
+                if ($discount > $bestDiscount) {
+                    $bestDiscount = $discount;
+                    $bestPromo = $promo;
+                }
+            }
+
+            $s['discounted_price'] = round((float) $service->price - $bestDiscount, 2);
+            $s['discount_amount'] = $bestDiscount;
+            $s['promo_code'] = $bestPromo?->code;
+            $s['promo_title'] = $bestPromo?->title;
+
+            return $s;
+        });
+
         return Inertia::render('Website/AppointmentWeb', [
-            'services' => $services,
+            'services' => $servicesWithDiscount,
             'categories' => $categories,
+            'promos' => $promoPayload,
             'timeSlots' => ScheduleController::TIME_SLOTS,
             'availability' => ScheduleController::availabilityMap($from, $to),
             'isAuthenticated' => $user !== null,
             'slotMeta' => ScheduleController::slotMetaMap($from, $to),
             'defaults' => $defaults,
+            'editing' => $editing,
         ]);
     }
 
@@ -85,50 +157,25 @@ class AppointmentController extends Controller
         $user = $request->user();
         $data = $request->validated();
 
-        $service = Service::active()->find($data['service_id']);
-        if (! $service) {
+        $services = Service::active()
+            ->whereIn('id', $data['service_ids'])
+            ->get()
+            ->keyBy('id');
+
+        if ($services->count() !== count($data['service_ids'])) {
             return back()
-                ->withErrors(['service_id' => 'The selected service is no longer available.'])
+                ->withErrors(['service_ids' => 'One of the selected services is no longer available.'])
                 ->withInput();
         }
 
-        // Server-side guard: reject past date+time
         if ($this->isPastSlot($data['booking_date'], $data['time_slot'])) {
             return back()
                 ->withErrors(['time_slot' => 'That time slot has already passed. Please choose another.'])
                 ->withInput();
         }
 
-        /* ------------------------------------------------------------------ */
-        /* No duplicate: same customer + service + date + time */
-        /* ------------------------------------------------------------------ */
-        // The customer may book the same service on the same day at a
-        // DIFFERENT time, or book different services at the same time.
-        // Only the exact (service, date, time) triple is disallowed when
-        // the existing booking is still active (pending or confirmed).
-        $duplicate = Booking::query()
-            ->where('customer_id', $user->id)
-            ->where('service_id', $service->id)
-            ->whereDate('booking_date', $data['booking_date'])
-            ->where('time_slot', $data['time_slot'])
-            ->whereIn('status', [
-                BookingStatusEnum::Pending->value,
-                BookingStatusEnum::Confirmed->value,
-            ])
-            ->exists();
-
-        if ($duplicate) {
-            return back()
-                ->withErrors([
-                    'service_id' => 'You already have an active booking for this service at this date and time.',
-                ])
-                ->withInput();
-        }
-
         try {
-            $booking = DB::transaction(function () use ($user, $service, $data) {
-                // Lock the schedule row so concurrent requests can't both
-                // pass the capacity check.
+            $booking = DB::transaction(function () use ($user, $services, $data) {
                 $schedule = BookingSchedule::query()
                     ->whereDate('date', $data['booking_date'])
                     ->where('time_slot', $data['time_slot'])
@@ -151,19 +198,40 @@ class AppointmentController extends Controller
                 if ($blocked) {
                     throw new \RuntimeException('This time slot is not available.');
                 }
-
                 if ($activeCount >= $max) {
                     throw new \RuntimeException('This time slot is fully booked.');
                 }
 
+                // Prevent exact duplicate: same customer, same date+slot,
+                // overlapping services.
+                $existingIds = BookingItem::query()
+                    ->whereHas('booking', function ($q) use ($user, $data) {
+                        $q->where('customer_id', $user->id)
+                            ->whereDate('booking_date', $data['booking_date'])
+                            ->where('time_slot', $data['time_slot'])
+                            ->whereIn('status', [
+                                BookingStatusEnum::Pending->value,
+                                BookingStatusEnum::Confirmed->value,
+                            ]);
+                    })
+                    ->whereIn('service_id', $services->keys())
+                    ->pluck('service_id')
+                    ->all();
+
+                if (! empty($existingIds)) {
+                    throw new \RuntimeException('You already have an active booking for one of these services at this date and time.');
+                }
+
+                $first = $services->first();
+
                 $booking = Booking::create([
                     'reference_no' => Booking::generateReference($data['booking_date']),
                     'customer_id' => $user->id,
-                    'service_id' => $service->id,
-                    'service_name' => $service->name,
-                    'service_category' => $service->category,
-                    'service_price' => $service->price,
-                    'service_duration' => $service->duration_minutes,
+                    'service_id' => $first->id,
+                    'service_name' => '',
+                    'service_category' => null,
+                    'service_price' => 0,
+                    'service_duration' => 0,
                     'full_name' => $data['full_name'],
                     'phone' => $data['phone'],
                     'email' => $data['email'] ?? null,
@@ -173,7 +241,19 @@ class AppointmentController extends Controller
                     'status' => BookingStatusEnum::Pending,
                 ]);
 
-                // Ensure the schedule row exists so the cap is persisted.
+                foreach ($services as $service) {
+                    BookingItem::create([
+                        'booking_id' => $booking->id,
+                        'service_id' => $service->id,
+                        'service_name' => $service->name,
+                        'service_category' => $service->category,
+                        'service_price' => $service->price,
+                        'service_duration' => $service->duration_minutes,
+                    ]);
+                }
+
+                $booking->syncTotals();
+
                 BookingSchedule::updateOrCreate(
                     ['date' => $data['booking_date'], 'time_slot' => $data['time_slot']],
                     [
@@ -206,6 +286,99 @@ class AppointmentController extends Controller
         return redirect()
             ->route('appointment.web.index')
             ->with('success', "Your appointment is booked! Reference: {$booking->reference_no}");
+    }
+
+    /**
+     * Edit a pending booking: update services, date, slot, notes.
+     * Only allowed while status = pending.
+     */
+    public function update(StoreBookingRequest $request, Booking $booking): RedirectResponse
+    {
+        $user = $request->user();
+
+        if ($booking->customer_id !== $user->id) {
+            abort(403);
+        }
+
+        if (! $booking->isEditable()) {
+            return back()->withErrors([
+                'service_ids' => 'This booking can no longer be edited because it is '.
+                    strtolower($booking->status->label()).'.',
+            ]);
+        }
+
+        $data = $request->validated();
+
+        $services = Service::active()
+            ->whereIn('id', $data['service_ids'])
+            ->get()
+            ->keyBy('id');
+
+        if ($services->count() !== count($data['service_ids'])) {
+            return back()
+                ->withErrors(['service_ids' => 'One of the selected services is no longer available.'])
+                ->withInput();
+        }
+
+        if ($this->isPastSlot($data['booking_date'], $data['time_slot'])) {
+            return back()
+                ->withErrors(['time_slot' => 'That time slot has already passed. Please choose another.'])
+                ->withInput();
+        }
+
+        try {
+            DB::transaction(function () use ($booking, $services, $data) {
+                // Keep original schedule locked during edit
+                BookingSchedule::query()
+                    ->whereDate('date', $data['booking_date'])
+                    ->where('time_slot', $data['time_slot'])
+                    ->lockForUpdate()
+                    ->first();
+
+                // Remove items no longer selected
+                $booking->items()
+                    ->whereNotIn('service_id', $services->keys())
+                    ->delete();
+
+                // Add new items
+                $existingIds = $booking->items()->pluck('service_id')->all();
+                foreach ($services as $service) {
+                    if (in_array($service->id, $existingIds, true)) {
+                        continue;
+                    }
+                    BookingItem::create([
+                        'booking_id' => $booking->id,
+                        'service_id' => $service->id,
+                        'service_name' => $service->name,
+                        'service_category' => $service->category,
+                        'service_price' => $service->price,
+                        'service_duration' => $service->duration_minutes,
+                    ]);
+                }
+
+                // Update summary fields
+                $booking->fill([
+                    'full_name' => $data['full_name'],
+                    'phone' => $data['phone'],
+                    'email' => $data['email'] ?? null,
+                    'booking_date' => $data['booking_date'],
+                    'time_slot' => $data['time_slot'],
+                    'notes' => $data['notes'] ?? null,
+                ])->save();
+
+                $booking->syncTotals();
+            });
+        } catch (\Throwable $e) {
+            report($e);
+
+            return back()
+                ->withErrors(['time_slot' => 'Something went wrong while updating. Please try again.'])
+                ->withInput();
+        }
+
+        return redirect()
+            ->route('appointment.history.index')
+            ->with('success', "Booking {$booking->reference_no} updated.");
     }
 
     private function isPastSlot(string $date, string $slot): bool

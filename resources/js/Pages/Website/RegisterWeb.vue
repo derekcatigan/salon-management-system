@@ -11,6 +11,13 @@ const showConfirmPassword = ref(false);
 
 const form = useForm({
     email: "",
+    firstname: "",
+    middlename: "",
+    lastname: "",
+    suffix: "",
+    contact: "",
+    birthdate: "",
+    address: "",
     password: "",
     password_confirmation: "",
     terms: false,
@@ -28,16 +35,16 @@ const submit = () => {
     <Head title="Create Account" />
 
     <div
-        class="min-h-screen flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8"
+        class="min-h-screen flex items-center justify-center py-8 sm:py-12 px-4 sm:px-6 lg:px-8"
         style="background-color: #ffffff; color: #4a2b2b"
     >
         <div
-            class="w-full max-w-5xl rounded-lg border overflow-hidden grid grid-cols-1 lg:grid-cols-2"
+            class="w-full max-w-6xl rounded-lg border overflow-hidden grid grid-cols-1 lg:grid-cols-5"
             style="border-color: #f0e6e0"
         >
             <!-- LEFT: marketing panel -->
             <div
-                class="relative hidden lg:flex flex-col justify-between p-10"
+                class="relative hidden lg:flex lg:col-span-2 flex-col justify-between p-10"
                 style="background-color: #fdf0f3"
             >
                 <div>
@@ -70,8 +77,8 @@ const submit = () => {
 
                 <img
                     src="/public/assets/images/Pic03.jpg"
-                    alt="Salon Pic 02"
-                    class="mt-10 aspect-square w-full max-w-xs mx-auto rounded-lg flex items-center justify-center"
+                    alt="Salon Pic 03"
+                    class="mt-10 aspect-square w-full max-w-xs mx-auto rounded-lg object-cover"
                 />
 
                 <p class="mt-8 text-xs" style="color: #a68888">
@@ -81,8 +88,8 @@ const submit = () => {
             </div>
 
             <!-- RIGHT: form -->
-            <div class="p-6 sm:p-10 lg:p-12">
-                <div class="max-w-sm mx-auto">
+            <div class="p-5 sm:p-8 lg:p-10 lg:col-span-3">
+                <div class="max-w-xl mx-auto">
                     <h1 class="text-2xl sm:text-3xl font-bold tracking-tight">
                         Create an account
                     </h1>
@@ -175,120 +182,364 @@ const submit = () => {
                             </p>
                         </div>
 
-                        <!-- Password -->
+                        <!-- Name grid -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <!-- First name -->
+                            <div class="flex flex-col gap-1.5">
+                                <label
+                                    for="firstname"
+                                    class="text-sm font-medium"
+                                    style="color: #4a2b2b"
+                                >
+                                    First name
+                                </label>
+                                <input
+                                    id="firstname"
+                                    v-model="form.firstname"
+                                    type="text"
+                                    placeholder="Juan"
+                                    class="input input-bordered w-full rounded-md"
+                                    style="border-color: #ead9dc"
+                                    :class="{
+                                        'input-error': form.errors.firstname,
+                                    }"
+                                    autocomplete="given-name"
+                                />
+                                <p
+                                    v-if="form.errors.firstname"
+                                    class="text-error text-xs"
+                                >
+                                    {{ form.errors.firstname }}
+                                </p>
+                            </div>
+
+                            <!-- Middle name -->
+                            <div class="flex flex-col gap-1.5">
+                                <label
+                                    for="middlename"
+                                    class="text-sm font-medium"
+                                    style="color: #4a2b2b"
+                                >
+                                    Middle name
+                                    <span
+                                        class="text-xs font-normal"
+                                        style="color: #a68888"
+                                        >(optional)</span
+                                    >
+                                </label>
+                                <input
+                                    id="middlename"
+                                    v-model="form.middlename"
+                                    type="text"
+                                    placeholder="Santos"
+                                    class="input input-bordered w-full rounded-md"
+                                    style="border-color: #ead9dc"
+                                    :class="{
+                                        'input-error': form.errors.middlename,
+                                    }"
+                                    autocomplete="additional-name"
+                                />
+                                <p
+                                    v-if="form.errors.middlename"
+                                    class="text-error text-xs"
+                                >
+                                    {{ form.errors.middlename }}
+                                </p>
+                            </div>
+
+                            <!-- Last name -->
+                            <div class="flex flex-col gap-1.5">
+                                <label
+                                    for="lastname"
+                                    class="text-sm font-medium"
+                                    style="color: #4a2b2b"
+                                >
+                                    Last name
+                                </label>
+                                <input
+                                    id="lastname"
+                                    v-model="form.lastname"
+                                    type="text"
+                                    placeholder="Dela Cruz"
+                                    class="input input-bordered w-full rounded-md"
+                                    style="border-color: #ead9dc"
+                                    :class="{
+                                        'input-error': form.errors.lastname,
+                                    }"
+                                    autocomplete="family-name"
+                                />
+                                <p
+                                    v-if="form.errors.lastname"
+                                    class="text-error text-xs"
+                                >
+                                    {{ form.errors.lastname }}
+                                </p>
+                            </div>
+
+                            <!-- Suffix -->
+                            <div class="flex flex-col gap-1.5">
+                                <label
+                                    for="suffix"
+                                    class="text-sm font-medium"
+                                    style="color: #4a2b2b"
+                                >
+                                    Suffix
+                                    <span
+                                        class="text-xs font-normal"
+                                        style="color: #a68888"
+                                        >(optional)</span
+                                    >
+                                </label>
+                                <input
+                                    id="suffix"
+                                    v-model="form.suffix"
+                                    type="text"
+                                    placeholder="Jr., Sr., III"
+                                    class="input input-bordered w-full rounded-md"
+                                    style="border-color: #ead9dc"
+                                    :class="{
+                                        'input-error': form.errors.suffix,
+                                    }"
+                                    autocomplete="honorific-suffix"
+                                />
+                                <p
+                                    v-if="form.errors.suffix"
+                                    class="text-error text-xs"
+                                >
+                                    {{ form.errors.suffix }}
+                                </p>
+                            </div>
+                        </div>
+
+                        <!-- Contact & Birthdate -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <!-- Contact -->
+                            <div class="flex flex-col gap-1.5">
+                                <label
+                                    for="contact"
+                                    class="text-sm font-medium"
+                                    style="color: #4a2b2b"
+                                >
+                                    Contact number
+                                </label>
+                                <div class="relative">
+                                    <span
+                                        class="absolute inset-y-0 left-0 flex items-center pl-3 z-1"
+                                        style="color: #a68888"
+                                    >
+                                        <i
+                                            class="hgi hgi-stroke hgi-rounded hgi-call text-lg"
+                                        ></i>
+                                    </span>
+                                    <input
+                                        id="contact"
+                                        v-model="form.contact"
+                                        type="tel"
+                                        placeholder="09xxxxxxxxx"
+                                        class="input input-bordered w-full rounded-md pl-10"
+                                        style="border-color: #ead9dc"
+                                        :class="{
+                                            'input-error': form.errors.contact,
+                                        }"
+                                        autocomplete="tel"
+                                    />
+                                </div>
+                                <p
+                                    v-if="form.errors.contact"
+                                    class="text-error text-xs"
+                                >
+                                    {{ form.errors.contact }}
+                                </p>
+                            </div>
+
+                            <!-- Birthdate -->
+                            <div class="flex flex-col gap-1.5">
+                                <label
+                                    for="birthdate"
+                                    class="text-sm font-medium"
+                                    style="color: #4a2b2b"
+                                >
+                                    Birthdate
+                                </label>
+                                <input
+                                    id="birthdate"
+                                    v-model="form.birthdate"
+                                    type="date"
+                                    class="input input-bordered w-full rounded-md"
+                                    style="border-color: #ead9dc"
+                                    :class="{
+                                        'input-error': form.errors.birthdate,
+                                    }"
+                                    autocomplete="bday"
+                                />
+                                <p
+                                    v-if="form.errors.birthdate"
+                                    class="text-error text-xs"
+                                >
+                                    {{ form.errors.birthdate }}
+                                </p>
+                            </div>
+                        </div>
+
+                        <!-- Address -->
                         <div class="flex flex-col gap-1.5">
                             <label
-                                for="password"
+                                for="address"
                                 class="text-sm font-medium"
                                 style="color: #4a2b2b"
                             >
-                                Password
+                                Address
                             </label>
                             <div class="relative">
                                 <span
-                                    class="absolute inset-y-0 left-0 flex items-center pl-3 z-1"
+                                    class="absolute top-3 left-0 flex items-start pl-3 z-1"
                                     style="color: #a68888"
                                 >
                                     <i
-                                        class="hgi hgi-stroke hgi-rounded hgi-lock-password text-lg"
+                                        class="hgi hgi-stroke hgi-rounded hgi-location-01 text-lg"
                                     ></i>
                                 </span>
-                                <input
-                                    id="password"
-                                    v-model="form.password"
-                                    :type="showPassword ? 'text' : 'password'"
-                                    placeholder="Create a password"
-                                    class="input input-bordered w-full rounded-md pl-10 pr-10"
+                                <textarea
+                                    id="address"
+                                    v-model="form.address"
+                                    rows="2"
+                                    placeholder="House no., street, barangay, city, province"
+                                    class="textarea textarea-bordered w-full rounded-md pl-10 resize-none"
                                     style="border-color: #ead9dc"
                                     :class="{
-                                        'input-error': form.errors.password,
+                                        'textarea-error': form.errors.address,
                                     }"
-                                    autocomplete="new-password"
-                                />
-                                <button
-                                    type="button"
-                                    class="absolute inset-y-0 right-0 flex items-center pr-3"
-                                    style="color: #a68888"
-                                    @click="showPassword = !showPassword"
-                                >
-                                    <i
-                                        :class="
-                                            showPassword
-                                                ? 'hgi hgi-stroke hgi-rounded hgi-view'
-                                                : 'hgi hgi-stroke hgi-rounded hgi-view-off'
-                                        "
-                                        class="text-lg"
-                                    ></i>
-                                </button>
+                                    autocomplete="street-address"
+                                ></textarea>
                             </div>
                             <p
-                                v-if="form.errors.password"
+                                v-if="form.errors.address"
                                 class="text-error text-xs"
                             >
-                                {{ form.errors.password }}
+                                {{ form.errors.address }}
                             </p>
                         </div>
 
-                        <!-- Confirm password -->
-                        <div class="flex flex-col gap-1.5">
-                            <label
-                                for="password_confirmation"
-                                class="text-sm font-medium"
-                                style="color: #4a2b2b"
-                            >
-                                Confirm password
-                            </label>
-                            <div class="relative">
-                                <span
-                                    class="absolute inset-y-0 left-0 flex items-center pl-3 z-1"
-                                    style="color: #a68888"
+                        <!-- Password -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <!-- Password -->
+                            <div class="flex flex-col gap-1.5">
+                                <label
+                                    for="password"
+                                    class="text-sm font-medium"
+                                    style="color: #4a2b2b"
                                 >
-                                    <i
-                                        class="hgi hgi-stroke hgi-rounded hgi-lock-password text-lg"
-                                    ></i>
-                                </span>
-                                <input
-                                    id="password_confirmation"
-                                    v-model="form.password_confirmation"
-                                    :type="
-                                        showConfirmPassword
-                                            ? 'text'
-                                            : 'password'
-                                    "
-                                    placeholder="Re-enter your password"
-                                    class="input input-bordered w-full rounded-md pl-10 pr-10"
-                                    style="border-color: #ead9dc"
-                                    :class="{
-                                        'input-error':
-                                            form.errors.password_confirmation,
-                                    }"
-                                    autocomplete="new-password"
-                                />
-                                <button
-                                    type="button"
-                                    class="absolute inset-y-0 right-0 flex items-center pr-3"
-                                    style="color: #a68888"
-                                    @click="
-                                        showConfirmPassword =
-                                            !showConfirmPassword
-                                    "
-                                >
-                                    <i
-                                        :class="
-                                            showConfirmPassword
-                                                ? 'hgi hgi-stroke hgi-rounded hgi-view'
-                                                : 'hgi hgi-stroke hgi-rounded hgi-view-off'
+                                    Password
+                                </label>
+                                <div class="relative">
+                                    <span
+                                        class="absolute inset-y-0 left-0 flex items-center pl-3 z-1"
+                                        style="color: #a68888"
+                                    >
+                                        <i
+                                            class="hgi hgi-stroke hgi-rounded hgi-lock-password text-lg"
+                                        ></i>
+                                    </span>
+                                    <input
+                                        id="password"
+                                        v-model="form.password"
+                                        :type="
+                                            showPassword ? 'text' : 'password'
                                         "
-                                        class="text-lg"
-                                    ></i>
-                                </button>
+                                        placeholder="Create a password"
+                                        class="input input-bordered w-full rounded-md pl-10 pr-10"
+                                        style="border-color: #ead9dc"
+                                        :class="{
+                                            'input-error': form.errors.password,
+                                        }"
+                                        autocomplete="new-password"
+                                    />
+                                    <button
+                                        type="button"
+                                        class="absolute inset-y-0 right-0 flex items-center pr-3"
+                                        style="color: #a68888"
+                                        @click="showPassword = !showPassword"
+                                    >
+                                        <i
+                                            :class="
+                                                showPassword
+                                                    ? 'hgi hgi-stroke hgi-rounded hgi-view'
+                                                    : 'hgi hgi-stroke hgi-rounded hgi-view-off'
+                                            "
+                                            class="text-lg"
+                                        ></i>
+                                    </button>
+                                </div>
+                                <p
+                                    v-if="form.errors.password"
+                                    class="text-error text-xs"
+                                >
+                                    {{ form.errors.password }}
+                                </p>
                             </div>
-                            <p
-                                v-if="form.errors.password_confirmation"
-                                class="text-error text-xs"
-                            >
-                                {{ form.errors.password_confirmation }}
-                            </p>
+
+                            <!-- Confirm password -->
+                            <div class="flex flex-col gap-1.5">
+                                <label
+                                    for="password_confirmation"
+                                    class="text-sm font-medium"
+                                    style="color: #4a2b2b"
+                                >
+                                    Confirm password
+                                </label>
+                                <div class="relative">
+                                    <span
+                                        class="absolute inset-y-0 left-0 flex items-center pl-3 z-1"
+                                        style="color: #a68888"
+                                    >
+                                        <i
+                                            class="hgi hgi-stroke hgi-rounded hgi-lock-password text-lg"
+                                        ></i>
+                                    </span>
+                                    <input
+                                        id="password_confirmation"
+                                        v-model="form.password_confirmation"
+                                        :type="
+                                            showConfirmPassword
+                                                ? 'text'
+                                                : 'password'
+                                        "
+                                        placeholder="Re-enter password"
+                                        class="input input-bordered w-full rounded-md pl-10 pr-10"
+                                        style="border-color: #ead9dc"
+                                        :class="{
+                                            'input-error':
+                                                form.errors
+                                                    .password_confirmation,
+                                        }"
+                                        autocomplete="new-password"
+                                    />
+                                    <button
+                                        type="button"
+                                        class="absolute inset-y-0 right-0 flex items-center pr-3"
+                                        style="color: #a68888"
+                                        @click="
+                                            showConfirmPassword =
+                                                !showConfirmPassword
+                                        "
+                                    >
+                                        <i
+                                            :class="
+                                                showConfirmPassword
+                                                    ? 'hgi hgi-stroke hgi-rounded hgi-view'
+                                                    : 'hgi hgi-stroke hgi-rounded hgi-view-off'
+                                            "
+                                            class="text-lg"
+                                        ></i>
+                                    </button>
+                                </div>
+                                <p
+                                    v-if="form.errors.password_confirmation"
+                                    class="text-error text-xs"
+                                >
+                                    {{ form.errors.password_confirmation }}
+                                </p>
+                            </div>
                         </div>
 
                         <!-- Terms -->

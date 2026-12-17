@@ -3,6 +3,7 @@
 import { onMounted, ref, watch } from "vue";
 import { Link, usePage } from "@inertiajs/vue3";
 import WebLayout from "@/Layouts/WebLayout.vue";
+import PromoBanner from "@/Components/PromoBanner.vue";
 
 defineOptions({ layout: WebLayout });
 
@@ -55,6 +56,10 @@ const perks = [
     "No account needed",
 ];
 
+const props = defineProps({
+    promos: { type: Array, default: () => [] },
+});
+
 onMounted(() => {
     const observer = new IntersectionObserver(
         (entries) => {
@@ -94,6 +99,7 @@ watch(
 
 <template>
     <div class="min-h-screen" style="background-color: #ffffff; color: #4a2b2b">
+        <PromoBanner :promos="props.promos" />
         <!-- SUCCESS ALERT -->
         <Transition
             enter-active-class="transition duration-200 ease-out"

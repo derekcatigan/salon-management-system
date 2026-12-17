@@ -360,6 +360,7 @@ const isEmpty = computed(() => (props.bookings.data ?? []).length === 0);
                 </div>
 
                 <!-- Cards -->
+                <!-- Cards -->
                 <div
                     v-else
                     class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"
@@ -409,6 +410,35 @@ const isEmpty = computed(() => (props.bookings.data ?? []).length === 0);
                                 </span>
                             </div>
 
+                            <!-- Service items -->
+                            <div
+                                v-if="booking.items && booking.items.length"
+                                class="pt-3 border-t space-y-1.5"
+                                style="border-color: #f0e6e0"
+                            >
+                                <div
+                                    v-for="item in booking.items"
+                                    :key="item.id"
+                                    class="flex items-center justify-between gap-2 text-xs"
+                                >
+                                    <span
+                                        class="truncate"
+                                        style="color: #7a5c5c"
+                                        >{{ item.service_name }}</span
+                                    >
+                                    <div
+                                        class="flex items-center gap-2 shrink-0"
+                                    >
+                                        <span class="font-medium">{{
+                                            formatPrice(item.service_price)
+                                        }}</span>
+                                        <span style="color: #a68888"
+                                            >{{ item.service_duration }}m</span
+                                        >
+                                    </div>
+                                </div>
+                            </div>
+
                             <!-- Date/time -->
                             <div
                                 class="grid grid-cols-2 gap-3 pt-3 border-t"
@@ -432,17 +462,17 @@ const isEmpty = computed(() => (props.bookings.data ?? []).length === 0);
                                 </div>
                             </div>
 
-                            <!-- Price / duration -->
+                            <!-- Totals -->
                             <div
                                 class="flex items-center justify-between pt-3 border-t"
                                 style="border-color: #f0e6e0"
                             >
-                                <span class="font-semibold text-sm">
-                                    {{ formatPrice(booking.service_price) }}
-                                </span>
-                                <span class="text-xs" style="color: #a68888">
-                                    {{ booking.service_duration }} min
-                                </span>
+                                <span class="font-semibold text-sm">{{
+                                    formatPrice(booking.service_price)
+                                }}</span>
+                                <span class="text-xs" style="color: #a68888"
+                                    >{{ booking.service_duration }} min</span
+                                >
                             </div>
 
                             <!-- Notes -->
@@ -470,6 +500,32 @@ const isEmpty = computed(() => (props.bookings.data ?? []).length === 0);
                                 "
                             >
                                 This appointment date has passed.
+                            </div>
+
+                            <!-- Actions -->
+                            <div
+                                v-if="booking.is_editable"
+                                class="pt-2 border-t"
+                                style="border-color: #f0e6e0"
+                            >
+                                <Link
+                                    :href="
+                                        route('appointment.web.index') +
+                                        '?edit=' +
+                                        booking.id
+                                    "
+                                    class="btn btn-sm rounded-md w-full normal-case text-xs font-medium"
+                                    style="
+                                        background-color: #c9a44c;
+                                        color: #ffffff;
+                                        border: none;
+                                    "
+                                >
+                                    <i
+                                        class="hgi hgi-stroke hgi-rounded hgi-edit-02 mr-1"
+                                    ></i>
+                                    Add or remove services
+                                </Link>
                             </div>
                         </div>
                     </div>

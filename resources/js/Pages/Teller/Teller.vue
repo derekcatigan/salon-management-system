@@ -12,14 +12,13 @@ const props = defineProps({
     products: { type: Array, required: true },
     confirmedAppointments: { type: Array, default: () => [] },
     recentSales: { type: Array, required: true },
+    promos: { type: Array, default: () => [] },
     stats: { type: Object, required: true },
 });
 
 const page = usePage();
 
-/* ------------------------------------------------------------------ */
-/* Drawer state (source of truth comes from the backend)              */
-/* ------------------------------------------------------------------ */
+/* Drawer state */
 const hasDrawerCount = computed(() => props.stats.has_drawer_count);
 const expectedDrawer = computed(() => props.stats.expected_drawer ?? 0);
 const countedAmount = computed(() => props.stats.counted_amount ?? 0);
@@ -69,9 +68,7 @@ const varianceBadgeClass = computed(() => {
     }
 });
 
-/* ------------------------------------------------------------------ */
-/* Catalog tabs + search                                               */
-/* ------------------------------------------------------------------ */
+/* Catalog tabs + search */
 const tab = ref("services");
 const search = ref("");
 
@@ -107,9 +104,7 @@ const filteredAppointments = computed(() => {
     );
 });
 
-/* ------------------------------------------------------------------ */
-/* Cart                                                               */
-/* ------------------------------------------------------------------ */
+/* Cart */
 const cart = ref([]);
 const bookingIds = ref([]);
 
@@ -147,7 +142,7 @@ function addAppointmentToCart(booking) {
     cart.value.push({
         key: `booking:${booking.id}`,
         item_type: "service",
-        item_id: booking.id,
+        item_id: booking.service_id ?? booking.id,
         booking_id: booking.id,
         name: `${booking.service_name} · ${booking.full_name}`,
         sku: booking.reference_no,
@@ -189,13 +184,80 @@ function removeItem(item) {
     cart.value = cart.value.filter((c) => c.key !== item.key);
 }
 
+/* ------------------------------------------------------------------ */
+/* Promo logic — mirrors the server for live cart preview              */
+/* ------------------------------------------------------------------ */
+function promoApplies(promo, itemType, itemId) {
+    if (promo.applies_to === "all") return true;
+    if (promo.applies_to !== itemType) return false;
+    if (!promo.targets?.length) return true;
+    return promo.targets.some(
+        (t) => t.target_type === itemType && t.target_id === itemId,
+    );
+}
+
+function bestPromoFor(item) {
+    const itemType = item.item_type === "service" ? "service" : "product";
+    const itemId = item.item_id;
+
+    let best = null;
+    let bestDiscount = 0;
+
+    for (const promo of props.promos) {
+        if (!promoApplies(promo, itemType, itemId)) continue;
+
+        const base = item.price * item.quantity;
+        let d = 0;
+        if (promo.type === "percentage") {
+            d = (base * Number(promo.value)) / 100;
+        } else {
+            d = Number(promo.value);
+        }
+        if (promo.max_discount) {
+            d = Math.min(d, Number(promo.max_discount));
+        }
+        if (promo.min_amount && base < Number(promo.min_amount)) {
+            d = 0;
+        }
+        if (d > bestDiscount) {
+            bestDiscount = d;
+            best = promo;
+        }
+    }
+
+    return { promo: best, discount: Math.round(bestDiscount * 100) / 100 };
+}
+
+function lineDiscount(item) {
+    return bestPromoFor(item).discount;
+}
+
+function lineTotal(item) {
+    return (
+        Math.round((item.price * item.quantity - lineDiscount(item)) * 100) /
+        100
+    );
+}
+
 const subtotal = computed(() =>
-    cart.value.reduce((sum, c) => sum + c.price * c.quantity, 0),
+    cart.value.reduce((sum, c) => sum + lineTotal(c), 0),
 );
 
-/* ------------------------------------------------------------------ */
-/* Clear cart modal                                                   */
-/* ------------------------------------------------------------------ */
+const promoDiscountTotal = computed(
+    () =>
+        Math.round(
+            cart.value.reduce((sum, c) => sum + lineDiscount(c), 0) * 100,
+        ) / 100,
+);
+
+const subtotalBeforePromo = computed(
+    () =>
+        Math.round(
+            cart.value.reduce((sum, c) => sum + c.price * c.quantity, 0) * 100,
+        ) / 100,
+);
+
+/* Clear cart modal */
 const showClearCartModal = ref(false);
 
 function openClearCartModal() {
@@ -211,9 +273,7 @@ function confirmClearCart() {
     showClearCartModal.value = false;
 }
 
-/* ------------------------------------------------------------------ */
-/* Confirmed appointments modal                                       */
-/* ------------------------------------------------------------------ */
+/* Confirmed appointments modal */
 const showConfirmedModal = ref(false);
 
 function openConfirmedModal() {
@@ -227,9 +287,7 @@ function closeConfirmedModal() {
     showConfirmedModal.value = false;
 }
 
-/* ------------------------------------------------------------------ */
-/* Recent sales modal                                                 */
-/* ------------------------------------------------------------------ */
+/* Recent sales modal */
 const showRecentSalesModal = ref(false);
 
 function openRecentSalesModal() {
@@ -243,9 +301,7 @@ function closeRecentSalesModal() {
     showRecentSalesModal.value = false;
 }
 
-/* ------------------------------------------------------------------ */
-/* Checkout modal                                                      */
-/* ------------------------------------------------------------------ */
+/* Checkout modal */
 const showCheckout = ref(false);
 const discount = ref(0);
 const amountPaid = ref(0);
@@ -254,17 +310,22 @@ const notes = ref("");
 const showDenominationStep = ref(false);
 
 const denominations = [1000, 500, 200, 100, 50, 20, 10, 5, 1];
-
 const denominationInputs = ref(
     Object.fromEntries(denominations.map((d) => [d, 0])),
 );
 
 const total = computed(() =>
-    Math.max(0, subtotal.value - Number(discount.value || 0)),
+    Math.max(
+        0,
+        Math.round((subtotal.value - Number(discount.value || 0)) * 100) / 100,
+    ),
 );
 
 const change = computed(() =>
-    Math.max(0, Number(amountPaid.value || 0) - total.value),
+    Math.max(
+        0,
+        Math.round((Number(amountPaid.value || 0) - total.value) * 100) / 100,
+    ),
 );
 
 const denominationTotal = computed(() =>
@@ -327,6 +388,13 @@ function submitCheckout() {
             paymentMethod.value === "cash" && showDenominationStep.value
                 ? denominationInputs.value
                 : null,
+        applied_promos: cart.value
+            .filter((c) => lineDiscount(c) > 0)
+            .map((c) => ({
+                code: bestPromoFor(c).promo.code,
+                title: bestPromoFor(c).promo.title,
+                amount: lineDiscount(c),
+            })),
     };
 
     if (!payload.items.length && !payload.booking_ids.length) {
@@ -349,9 +417,7 @@ function submitCheckout() {
     });
 }
 
-/* ------------------------------------------------------------------ */
-/* Receipt modal                                                       */
-/* ------------------------------------------------------------------ */
+/* Receipt modal */
 const showReceipt = ref(false);
 const receiptData = ref(null);
 const loadingReceipt = ref(false);
@@ -396,9 +462,7 @@ function printReceipt() {
     );
 }
 
-/* ------------------------------------------------------------------ */
-/* Denomination modal                                                 */
-/* ------------------------------------------------------------------ */
+/* Denomination modal */
 const showDenominationModal = ref(false);
 const denominationType = ref("cash_in");
 const manualDenomination = ref(
@@ -439,9 +503,7 @@ function submitDenomination() {
     );
 }
 
-/* ------------------------------------------------------------------ */
-/* Helpers                                                            */
-/* ------------------------------------------------------------------ */
+/* Helpers */
 function money(n) {
     return (
         "₱" +
@@ -470,9 +532,7 @@ function formatDate(dateStr) {
 
 <template>
     <div class="mx-auto max-w-[1600px] p-3 sm:p-4 lg:p-5">
-        <!-- ============================================================ -->
-        <!-- HEADER                                                       -->
-        <!-- ============================================================ -->
+        <!-- HEADER -->
         <div
             class="mb-3 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
         >
@@ -537,9 +597,46 @@ function formatDate(dateStr) {
             </div>
         </div>
 
-        <!-- ============================================================ -->
-        <!-- DRAWER SUMMARY                                               -->
-        <!-- ============================================================ -->
+        <!-- PROMO STRIP -->
+        <div
+            v-if="promos.length"
+            class="mb-3 rounded-xl border border-warning/30 bg-warning/5 px-3 py-2"
+        >
+            <div class="flex items-center gap-2 overflow-x-auto">
+                <span
+                    class="shrink-0 text-[10px] font-semibold uppercase tracking-wider text-warning"
+                >
+                    <i
+                        class="hgi hgi-stroke hgi-rounded hgi-ticket-01 mr-1"
+                    ></i>
+                    Active Promos
+                </span>
+                <div class="flex gap-1.5 shrink-0">
+                    <div
+                        v-for="p in promos"
+                        :key="p.id"
+                        class="whitespace-nowrap rounded-md bg-base-100 px-2 py-1 text-[10px]"
+                    >
+                        <span class="font-semibold text-warning">{{
+                            p.code
+                        }}</span>
+                        <span class="mx-1 opacity-40">·</span>
+                        <span class="opacity-80">
+                            {{
+                                p.type === "percentage"
+                                    ? `${p.value}% off`
+                                    : `₱${Number(p.value).toLocaleString("en-PH")} off`
+                            }}
+                        </span>
+                        <span v-if="p.applies_to !== 'all'" class="opacity-60">
+                            ({{ p.applies_to }})
+                        </span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- DRAWER SUMMARY -->
         <div class="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-7">
             <div class="rounded-xl bg-base-100/60 p-3">
                 <span class="text-[10px] uppercase opacity-60">Sales</span>
@@ -597,20 +694,18 @@ function formatDate(dateStr) {
                     <template v-if="hasDrawerCount">
                         {{ money(countedAmount) }}
                         <span class="block text-[10px] font-normal opacity-70">
-                            Variance:
-                            {{ variance > 0 ? "+" : "" }}{{ money(variance) }}
+                            Variance: {{ variance > 0 ? "+" : ""
+                            }}{{ money(variance) }}
                         </span>
                     </template>
-                    <span v-else class="text-xs font-normal opacity-60">
-                        Not counted
-                    </span>
+                    <span v-else class="text-xs font-normal opacity-60"
+                        >Not counted</span
+                    >
                 </p>
             </div>
         </div>
 
-        <!-- ============================================================ -->
-        <!-- MAIN SPLIT                                                   -->
-        <!-- ============================================================ -->
+        <!-- MAIN SPLIT -->
         <div class="grid grid-cols-1 gap-3 lg:grid-cols-5">
             <!-- LEFT: catalog -->
             <div class="rounded-xl bg-base-100/60 p-3 lg:col-span-3">
@@ -675,6 +770,22 @@ function formatDate(dateStr) {
                             s.name
                         }}</span>
                         <span
+                            v-if="s.discount_amount > 0"
+                            class="mt-auto pt-2 flex flex-col items-start"
+                        >
+                            <span class="text-[10px] line-through opacity-50">{{
+                                money(s.price)
+                            }}</span>
+                            <span class="text-xs font-bold text-primary">{{
+                                money(s.discounted_price)
+                            }}</span>
+                            <span
+                                class="text-[9px] font-semibold text-warning"
+                                >{{ s.promo_code }}</span
+                            >
+                        </span>
+                        <span
+                            v-else
                             class="mt-auto pt-2 text-xs font-bold text-primary"
                         >
                             {{ money(s.price) }}
@@ -704,6 +815,22 @@ function formatDate(dateStr) {
                             {{ p.sku }} · stock: {{ p.stock }} {{ p.unit }}
                         </span>
                         <span
+                            v-if="p.discount_amount > 0"
+                            class="mt-auto pt-2 flex flex-col items-start"
+                        >
+                            <span class="text-[10px] line-through opacity-50">{{
+                                money(p.price)
+                            }}</span>
+                            <span class="text-xs font-bold text-primary">{{
+                                money(p.discounted_price)
+                            }}</span>
+                            <span
+                                class="text-[9px] font-semibold text-warning"
+                                >{{ p.promo_code }}</span
+                            >
+                        </span>
+                        <span
+                            v-else
                             class="mt-auto pt-2 text-xs font-bold text-primary"
                         >
                             {{ money(p.price) }}
@@ -738,9 +865,27 @@ function formatDate(dateStr) {
                                     {{ b.booking_date }} · {{ b.time_slot }}
                                 </p>
                             </div>
-                            <p class="text-xs font-bold text-primary shrink-0">
-                                {{ money(b.service_price) }}
-                            </p>
+                            <div class="text-right shrink-0">
+                                <p
+                                    v-if="b.discount_amount > 0"
+                                    class="text-[10px] line-through opacity-50"
+                                >
+                                    {{ money(b.service_price) }}
+                                </p>
+                                <p class="text-xs font-bold text-primary">
+                                    {{
+                                        b.discount_amount > 0
+                                            ? money(b.discounted_price)
+                                            : money(b.service_price)
+                                    }}
+                                </p>
+                                <p
+                                    v-if="b.promo_code"
+                                    class="text-[9px] font-semibold text-warning"
+                                >
+                                    {{ b.promo_code }}
+                                </p>
+                            </div>
                         </div>
                         <button
                             type="button"
@@ -829,9 +974,10 @@ function formatDate(dateStr) {
                             >
                                 −
                             </button>
-                            <span class="w-6 text-center text-xs font-semibold">
-                                {{ c.quantity }}
-                            </span>
+                            <span
+                                class="w-6 text-center text-xs font-semibold"
+                                >{{ c.quantity }}</span
+                            >
                             <button
                                 class="btn btn-xs btn-ghost"
                                 @click="increment(c)"
@@ -839,8 +985,22 @@ function formatDate(dateStr) {
                                 +
                             </button>
                         </div>
-                        <div class="w-16 text-right text-xs font-semibold">
-                            {{ money(c.price * c.quantity) }}
+                        <div class="w-20 text-right">
+                            <div
+                                v-if="lineDiscount(c) > 0"
+                                class="text-[10px] line-through opacity-50"
+                            >
+                                {{ money(c.price * c.quantity) }}
+                            </div>
+                            <div class="text-xs font-semibold">
+                                {{ money(lineTotal(c)) }}
+                            </div>
+                            <div
+                                v-if="lineDiscount(c) > 0"
+                                class="text-[9px] font-semibold text-warning"
+                            >
+                                {{ bestPromoFor(c).promo.code }}
+                            </div>
                         </div>
                         <button
                             type="button"
@@ -857,6 +1017,21 @@ function formatDate(dateStr) {
                 >
                     <div class="flex justify-between">
                         <span class="opacity-60">Subtotal</span>
+                        <span class="font-semibold">{{
+                            money(subtotalBeforePromo)
+                        }}</span>
+                    </div>
+                    <div
+                        v-if="promoDiscountTotal > 0"
+                        class="flex justify-between text-warning"
+                    >
+                        <span>Promo savings</span>
+                        <span class="font-semibold"
+                            >−{{ money(promoDiscountTotal) }}</span
+                        >
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="opacity-60">After promos</span>
                         <span class="font-semibold">{{ money(subtotal) }}</span>
                     </div>
                 </div>
@@ -879,7 +1054,7 @@ function formatDate(dateStr) {
         </div>
     </div>
 
-    <!-- =============================== Confirmed Appointments Modal =============================== -->
+    <!-- CONFIRMED APPOINTMENTS MODAL -->
     <dialog class="modal" :class="{ 'modal-open': showConfirmedModal }">
         <div
             class="modal-box w-11/12 max-w-2xl p-4 sm:p-6 max-h-[90vh] overflow-y-auto"
@@ -934,9 +1109,27 @@ function formatDate(dateStr) {
                         </p>
                     </div>
                     <div class="flex items-center gap-2 shrink-0">
-                        <span class="text-sm font-bold text-primary">{{
-                            money(b.service_price)
-                        }}</span>
+                        <div class="text-right">
+                            <span
+                                v-if="b.discount_amount > 0"
+                                class="block text-[10px] line-through opacity-50"
+                            >
+                                {{ money(b.service_price) }}
+                            </span>
+                            <span class="text-sm font-bold text-primary">
+                                {{
+                                    b.discount_amount > 0
+                                        ? money(b.discounted_price)
+                                        : money(b.service_price)
+                                }}
+                            </span>
+                            <span
+                                v-if="b.promo_code"
+                                class="block text-[9px] font-semibold text-warning"
+                            >
+                                {{ b.promo_code }}
+                            </span>
+                        </div>
                         <button
                             type="button"
                             class="btn btn-xs btn-primary rounded-full"
@@ -954,7 +1147,7 @@ function formatDate(dateStr) {
         </form>
     </dialog>
 
-    <!-- =============================== Recent Sales Modal =============================== -->
+    <!-- RECENT SALES MODAL -->
     <dialog class="modal" :class="{ 'modal-open': showRecentSalesModal }">
         <div
             class="modal-box w-11/12 max-w-lg p-4 sm:p-6 max-h-[90vh] overflow-y-auto"
@@ -1006,9 +1199,9 @@ function formatDate(dateStr) {
                             }}</span>
                         </p>
                     </div>
-                    <span class="shrink-0 text-sm font-bold text-primary">
-                        {{ money(s.total) }}
-                    </span>
+                    <span class="shrink-0 text-sm font-bold text-primary">{{
+                        money(s.total)
+                    }}</span>
                 </button>
             </div>
         </div>
@@ -1018,7 +1211,7 @@ function formatDate(dateStr) {
         </form>
     </dialog>
 
-    <!-- =============================== Checkout Modal =============================== -->
+    <!-- CHECKOUT MODAL -->
     <dialog class="modal" :class="{ 'modal-open': showCheckout }">
         <div
             class="modal-box w-11/12 max-w-lg p-4 sm:p-6 max-h-[90vh] overflow-y-auto"
@@ -1036,7 +1229,6 @@ function formatDate(dateStr) {
             <div class="divider my-1"></div>
 
             <div class="space-y-3">
-                <!-- Items summary -->
                 <div class="rounded-lg bg-base-200/40 p-2">
                     <div class="max-h-32 space-y-1 overflow-y-auto">
                         <div
@@ -1048,7 +1240,7 @@ function formatDate(dateStr) {
                                 >{{ c.quantity }}× {{ c.name }}</span
                             >
                             <span class="ml-2 font-semibold">{{
-                                money(c.price * c.quantity)
+                                money(lineTotal(c))
                             }}</span>
                         </div>
                     </div>
@@ -1056,14 +1248,30 @@ function formatDate(dateStr) {
                         class="mt-2 flex justify-between border-t border-base-300 pt-2 text-xs"
                     >
                         <span>Subtotal</span>
-                        <span class="font-semibold">{{ money(subtotal) }}</span>
+                        <span class="font-semibold">{{
+                            money(subtotalBeforePromo)
+                        }}</span>
+                    </div>
+                    <div
+                        v-if="promoDiscountTotal > 0"
+                        class="flex justify-between text-[11px] text-warning"
+                    >
+                        <span>Promo savings</span>
+                        <span class="font-semibold"
+                            >−{{ money(promoDiscountTotal) }}</span
+                        >
                     </div>
                 </div>
 
                 <div class="grid grid-cols-2 gap-3">
                     <div class="form-control">
                         <label class="label py-0.5">
-                            <span class="label-text text-xs">Discount (₱)</span>
+                            <span class="label-text text-xs"
+                                >Extra Discount (₱)</span
+                            >
+                            <span class="label-text-alt text-[10px] opacity-60"
+                                >applied on top of promos</span
+                            >
                         </label>
                         <input
                             v-model.number="discount"
@@ -1208,8 +1416,8 @@ function formatDate(dateStr) {
                             </div>
                             <p class="mt-1 text-[10px] opacity-60">
                                 The bills you physically received from the
-                                customer. This is recorded as cash-in; change is
-                                recorded as cash-out automatically.
+                                customer. Change is recorded as cash-out
+                                automatically.
                             </p>
                         </div>
                     </div>
@@ -1261,7 +1469,7 @@ function formatDate(dateStr) {
         </form>
     </dialog>
 
-    <!-- =============================== Receipt Modal =============================== -->
+    <!-- RECEIPT MODAL -->
     <dialog class="modal" :class="{ 'modal-open': showReceipt }">
         <div
             id="receipt-box"
@@ -1324,11 +1532,41 @@ function formatDate(dateStr) {
                         <span>{{ money(receiptData.subtotal) }}</span>
                     </div>
                     <div
-                        v-if="receiptData.discount > 0"
+                        v-if="receiptData.promo_discount > 0"
+                        class="flex justify-between"
+                    >
+                        <span>Promo savings</span>
+                        <span>-{{ money(receiptData.promo_discount) }}</span>
+                    </div>
+                    <div
+                        v-if="receiptData.applied_promos?.length"
+                        class="mt-1 space-y-0.5 text-[10px]"
+                    >
+                        <div
+                            v-for="p in receiptData.applied_promos"
+                            :key="p.code"
+                            class="flex justify-between opacity-70"
+                        >
+                            <span>{{ p.code }}</span>
+                            <span>-{{ money(p.amount) }}</span>
+                        </div>
+                    </div>
+                    <div
+                        v-if="
+                            receiptData.discount > 0 &&
+                            receiptData.discount !== receiptData.promo_discount
+                        "
                         class="flex justify-between"
                     >
                         <span>Discount</span>
-                        <span>-{{ money(receiptData.discount) }}</span>
+                        <span
+                            >-{{
+                                money(
+                                    receiptData.discount -
+                                        receiptData.promo_discount,
+                                )
+                            }}</span
+                        >
                     </div>
                     <div class="flex justify-between text-sm font-bold">
                         <span>TOTAL</span>
@@ -1373,7 +1611,7 @@ function formatDate(dateStr) {
         </form>
     </dialog>
 
-    <!-- =============================== Denomination Modal =============================== -->
+    <!-- DENOMINATION MODAL -->
     <dialog class="modal" :class="{ 'modal-open': showDenominationModal }">
         <div class="modal-box w-11/12 max-w-md p-4 sm:p-6">
             <div class="flex items-center justify-between mb-1">
@@ -1452,7 +1690,7 @@ function formatDate(dateStr) {
         </form>
     </dialog>
 
-    <!-- =============================== Clear Cart Modal =============================== -->
+    <!-- CLEAR CART MODAL -->
     <dialog class="modal" :class="{ 'modal-open': showClearCartModal }">
         <div class="modal-box w-11/12 max-w-md p-4 sm:p-6">
             <div class="flex items-start gap-3">

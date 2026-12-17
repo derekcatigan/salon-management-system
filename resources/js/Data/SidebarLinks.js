@@ -44,6 +44,11 @@ export const SidebarLinks = {
                     link: "/manage/booking-schedule",
                     icon: "hgi hgi-stroke hgi-rounded hgi-calendar-03",
                 },
+                {
+                    label: "Manage Promo",
+                    link: "/manage/promo",
+                    icon: "hgi hgi-stroke hgi-rounded hgi-promotion",
+                },
             ],
         },
     ],
@@ -80,6 +85,11 @@ export const SidebarLinks = {
                     label: "Manage Schedule",
                     link: "/manage/booking-schedule",
                     icon: "hgi hgi-stroke hgi-rounded hgi-calendar-03",
+                },
+                {
+                    label: "Manage Promo",
+                    link: "/manage/promo",
+                    icon: "hgi hgi-stroke hgi-rounded hgi-promotion",
                 },
             ],
         },

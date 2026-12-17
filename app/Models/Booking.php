@@ -37,9 +37,11 @@ class Booking extends Model
         return $this->belongsTo(Service::class);
     }
 
-    /* ------------------------------------------------------------------ */
-    /* Scopes */
-    /* ------------------------------------------------------------------ */
+    public function items()
+    {
+        return $this->hasMany(BookingItem::class);
+    }
+
     public function scopeUpcoming($query)
     {
         return $query->whereDate('booking_date', '>=', today())
@@ -56,9 +58,38 @@ class Booking extends Model
         return $query->where('customer_id', $customerId);
     }
 
-    /* ------------------------------------------------------------------ */
-    /* Helpers */
-    /* ------------------------------------------------------------------ */
+    public function isPending(): bool
+    {
+        return $this->status === BookingStatusEnum::Pending;
+    }
+
+    public function isEditable(): bool
+    {
+        return $this->status === BookingStatusEnum::Pending;
+    }
+
+    /** Recompute denormalized totals from items. */
+    public function syncTotals(): void
+    {
+        $this->load('items');
+
+        $this->service_price = $this->items->sum('service_price');
+        $this->service_duration = $this->items->sum('service_duration');
+
+        // Summary fields for history list
+        $names = $this->items->pluck('service_name');
+        $this->service_name = $names->count() === 1
+            ? $names->first()
+            : ($names->first().' +'.($names->count() - 1).' more');
+
+        $cats = $this->items->pluck('service_category')->filter()->unique()->values();
+        $this->service_category = $cats->count() === 1
+            ? $cats->first()
+            : ($cats->isEmpty() ? null : 'Multiple');
+
+        $this->saveQuietly();
+    }
+
     public static function generateReference(?string $date = null): string
     {
         $date = $date ?: now()->toDateString();

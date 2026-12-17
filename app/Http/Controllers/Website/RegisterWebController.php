@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Website;
 use App\Enum\RoleEnum;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Website\RegisterWebRequest;
+use App\Models\Profile;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
@@ -36,18 +37,31 @@ class RegisterWebController extends Controller
         RateLimiter::hit($throttleKey, $config['decay_minutes'] * 60);
 
         $user = DB::transaction(function () use ($request) {
-            return User::create([
+            $user = User::create([
                 'email' => $request->input('email'),
                 'password' => $request->input('password'),
                 'role' => RoleEnum::Customer,
                 'status' => 'active',
             ]);
+
+            Profile::create([
+                'user_id' => $user->id,
+                'firstname' => $request->input('firstname'),
+                'middlename' => $request->input('middlename'),
+                'lastname' => $request->input('lastname'),
+                'suffix' => $request->input('suffix'),
+                'contact' => $request->input('contact'),
+                'birthdate' => $request->input('birthdate'),
+                'address' => $request->input('address'),
+            ]);
+
+            return $user;
         });
 
         Auth::login($user);
         $request->session()->regenerate();
 
-        return redirect()->route('profile.web.index')
-            ->with('success', 'Account created! Please finish setting up your profile.');
+        return redirect()->route('web.home')
+            ->with('success', 'Account created successfully! Welcome to MI Bella Vida.');
     }
 }

@@ -7,8 +7,9 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 
 #[Fillable([
-    'reference_no', 'cashier_id', 'business_date', 'subtotal', 'discount', 'total',
-    'amount_paid', 'change_due', 'payment_method', 'status', 'notes',
+    'reference_no', 'cashier_id', 'business_date', 'subtotal', 'discount',
+    'promo_discount', 'total', 'amount_paid', 'change_due', 'payment_method',
+    'status', 'notes', 'applied_promos',
 ])]
 class Sale extends Model
 {
@@ -20,9 +21,11 @@ class Sale extends Model
             'business_date' => 'date:Y-m-d',
             'subtotal' => 'decimal:2',
             'discount' => 'decimal:2',
+            'promo_discount' => 'decimal:2',
             'total' => 'decimal:2',
             'amount_paid' => 'decimal:2',
             'change_due' => 'decimal:2',
+            'applied_promos' => 'array',
         ];
     }
 

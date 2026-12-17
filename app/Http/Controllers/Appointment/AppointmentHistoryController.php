@@ -20,26 +20,26 @@ class AppointmentHistoryController extends Controller
         $to = $request->query('to');
         $search = trim((string) $request->query('q', ''));
 
-        $query = Booking::query()->forCustomer($user->id);
+        $query = Booking::query()->forCustomer($user->id)->with('items');
 
         if ($status !== 'all' && in_array($status, BookingStatusEnum::values(), true)) {
             $query->where('status', $status);
         }
-
         if ($from) {
             $query->whereDate('booking_date', '>=', $from);
         }
-
         if ($to) {
             $query->whereDate('booking_date', '<=', $to);
         }
-
         if ($search !== '') {
             $term = '%'.$search.'%';
             $query->where(function ($q) use ($term) {
                 $q->where('reference_no', 'like', $term)
                     ->orWhere('service_name', 'like', $term)
-                    ->orWhere('service_category', 'like', $term);
+                    ->orWhere('service_category', 'like', $term)
+                    ->orWhereHas('items', function ($iq) use ($term) {
+                        $iq->where('service_name', 'like', $term);
+                    });
             });
         }
 
@@ -62,9 +62,17 @@ class AppointmentHistoryController extends Controller
                 'status_color' => $b->status->color(),
                 'notes' => $b->notes,
                 'created_at' => $b->created_at?->format('Y-m-d'),
+                'is_editable' => $b->isEditable(),
+                'items' => $b->items->map(fn ($i) => [
+                    'id' => $i->id,
+                    'service_id' => $i->service_id,
+                    'service_name' => $i->service_name,
+                    'service_category' => $i->service_category,
+                    'service_price' => (float) $i->service_price,
+                    'service_duration' => $i->service_duration,
+                ])->values(),
             ]);
 
-        // Summary stats — respects the same filters so they move with the view
         $statsBase = Booking::query()->forCustomer($user->id);
         if ($from) {
             $statsBase->whereDate('booking_date', '>=', $from);

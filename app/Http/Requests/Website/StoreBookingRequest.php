@@ -9,13 +9,19 @@ class StoreBookingRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user() !== null; // must be logged in
+        return $this->user() !== null;
     }
 
     public function rules(): array
     {
         return [
-            'service_id' => ['required', 'uuid', Rule::exists('services', 'id')->where('status', 'active')],
+            'service_ids' => ['required', 'array', 'min:1', 'max:10'],
+            'service_ids.*' => [
+                'required',
+                'uuid',
+                'distinct',
+                Rule::exists('services', 'id')->where('status', 'active'),
+            ],
             'full_name' => ['required', 'string', 'min:2', 'max:150'],
             'phone' => ['required', 'string', 'min:7', 'max:30'],
             'email' => ['nullable', 'email', 'max:150'],
@@ -28,7 +34,9 @@ class StoreBookingRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'service_id.exists' => 'The selected service is no longer available.',
+            'service_ids.required' => 'Please select at least one service.',
+            'service_ids.min' => 'Please select at least one service.',
+            'service_ids.*.exists' => 'One of the selected services is no longer available.',
             'booking_date.after_or_equal' => 'Please choose today or a future date.',
         ];
     }
