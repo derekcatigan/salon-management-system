@@ -1,6 +1,6 @@
 <!-- resources\js\Layouts\WebLayout.vue -->
 <script setup>
-import { ref, computed } from "vue";
+import { ref, computed, onMounted, onBeforeUnmount } from "vue";
 import { Link, router, usePage } from "@inertiajs/vue3";
 import { NavbarLinks } from "@/Data/NavbarLinks";
 
@@ -21,9 +21,12 @@ const handleScroll = () => {
     isScrolled.value = window.scrollY > 10;
 };
 
-if (typeof window !== "undefined") {
-    window.addEventListener("scroll", handleScroll);
-}
+onMounted(() => {
+    window.addEventListener("scroll", handleScroll, { passive: true });
+});
+onBeforeUnmount(() => {
+    window.removeEventListener("scroll", handleScroll);
+});
 
 const logout = () => {
     router.post(route("auth.web.logout"));
@@ -38,9 +41,9 @@ const logout = () => {
             class="drawer-toggle lg:hidden"
         />
         <div class="drawer-content flex flex-col min-h-screen">
-            <!-- Navbar -->
-            <div
-                class="navbar w-full fixed top-0 z-50 transition-shadow duration-300 backdrop-blur-md border-b"
+            <!-- Navbar (sticky so content flows naturally below it) -->
+            <header
+                class="navbar w-full sticky top-0 z-50 transition-shadow duration-300 backdrop-blur-md border-b"
                 :class="isScrolled ? 'shadow-sm' : ''"
                 style="
                     background-color: rgba(255, 255, 255, 0.9);
@@ -70,7 +73,7 @@ const logout = () => {
                     </label>
                 </div>
 
-                <!-- Brand + logo placeholder -->
+                <!-- Brand -->
                 <div class="mx-2 flex-1 px-2">
                     <Link href="/" class="flex items-center gap-2.5 group">
                         <img
@@ -78,7 +81,6 @@ const logout = () => {
                             class="w-9 h-9 rounded-md flex items-center justify-center shrink-0"
                             alt="MI Bella Vida"
                         />
-
                         <span
                             class="text-lg sm:text-xl font-bold tracking-tight"
                             style="color: #4a2b2b"
@@ -220,10 +222,7 @@ const logout = () => {
                         </li>
                     </ul>
                 </div>
-            </div>
-
-            <!-- Spacer for fixed navbar -->
-            <div class="h-16"></div>
+            </header>
 
             <!-- Page content -->
             <main class="flex-1">
@@ -263,21 +262,13 @@ const logout = () => {
                 class="menu min-h-full w-80 p-4 gap-1"
                 style="background-color: #ffffff"
             >
-                <!-- Mobile brand + logo -->
                 <li class="menu-title">
                     <div class="flex items-center gap-2.5 py-1">
-                        <div
+                        <img
+                            src="/public/assets/logos/SalonLogo.jpg"
                             class="w-9 h-9 rounded-md flex items-center justify-center shrink-0"
-                            style="background-color: #f9d9e0"
-                            aria-label="Logo placeholder"
-                        >
-                            <span
-                                class="text-[10px] font-semibold tracking-wider uppercase"
-                                style="color: #a06b76"
-                            >
-                                Logo
-                            </span>
-                        </div>
+                            alt="MI Bella Vida"
+                        />
                         <span
                             class="text-lg font-bold tracking-tight"
                             style="color: #4a2b2b"
@@ -298,7 +289,6 @@ const logout = () => {
                     </Link>
                 </li>
 
-                <!-- Mobile logged-in -->
                 <li v-if="isCustomer" class="mt-4">
                     <div
                         class="flex items-center gap-3 px-3 py-2 rounded-xl"
@@ -360,7 +350,6 @@ const logout = () => {
                     </button>
                 </li>
 
-                <!-- Mobile guest -->
                 <li v-else class="mt-4">
                     <Link
                         :href="route('auth.web.index')"

@@ -1,4 +1,4 @@
-<!-- resources\js\Pages\Reports\InventoryReport.vue -->
+<!-- resources/js/Pages/Reports/InventoryReport.vue -->
 <script setup>
 import { ref, computed } from "vue";
 import { Head, Link, router } from "@inertiajs/vue3";
@@ -16,9 +16,7 @@ const props = defineProps({
     filters: { type: Object, required: true },
 });
 
-/* ------------------------------------------------------------------ */
-/* Filters                                                            */
-/* ------------------------------------------------------------------ */
+/* Filters */
 const search = ref(props.filters.q ?? "");
 const category = ref(props.filters.category ?? "All");
 const stockState = ref(props.filters.stock_state ?? "all");
@@ -30,15 +28,6 @@ const stockStateOptions = [
     { value: "in_stock", label: "In Stock" },
     { value: "low_stock", label: "Low Stock" },
     { value: "out_of_stock", label: "Out of Stock" },
-];
-
-const sortOptions = [
-    { value: "name", label: "Name" },
-    { value: "sku", label: "SKU" },
-    { value: "category", label: "Category" },
-    { value: "stock", label: "Stock" },
-    { value: "price", label: "Price" },
-    { value: "reorder_level", label: "Reorder Level" },
 ];
 
 function applyFilters(overrides = {}) {
@@ -80,18 +69,29 @@ function clearFilters() {
     );
 }
 
-/* ------------------------------------------------------------------ */
-/* Export                                                             */
-/* ------------------------------------------------------------------ */
+function toggleSort(field) {
+    if (sort.value === field) dir.value = dir.value === "asc" ? "desc" : "asc";
+    else {
+        sort.value = field;
+        dir.value = "asc";
+    }
+    applyFilters();
+}
+
+let searchTimer = null;
+function onSearchInput(val) {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => applyFilters({ q: val }), 350);
+}
+
+/* Export */
 const exportReport = (type) => {
     const params = new URLSearchParams();
     if (search.value) params.set("q", search.value);
-    if (category.value && category.value !== "All") {
+    if (category.value && category.value !== "All")
         params.set("category", category.value);
-    }
-    if (stockState.value && stockState.value !== "all") {
+    if (stockState.value && stockState.value !== "all")
         params.set("stock_state", stockState.value);
-    }
     if (sort.value && sort.value !== "name") params.set("sort", sort.value);
     if (dir.value && dir.value !== "asc") params.set("dir", dir.value);
 
@@ -103,26 +103,7 @@ const exportReport = (type) => {
     window.location.href = `${route(routeName)}?${params.toString()}`;
 };
 
-function toggleSort(field) {
-    if (sort.value === field) {
-        dir.value = dir.value === "asc" ? "desc" : "asc";
-    } else {
-        sort.value = field;
-        dir.value = "asc";
-    }
-    applyFilters();
-}
-
-/* Search debounce */
-let searchTimer = null;
-function onSearchInput(val) {
-    clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => applyFilters({ q: val }), 350);
-}
-
-/* ------------------------------------------------------------------ */
-/* Helpers                                                            */
-/* ------------------------------------------------------------------ */
+/* Helpers */
 function money(n) {
     return (
         "₱" +
@@ -188,7 +169,6 @@ const hasProducts = computed(() => (props.products?.data ?? []).length > 0);
                 </p>
             </div>
 
-            <!-- Export buttons -->
             <div class="flex gap-2 shrink-0">
                 <button
                     type="button"
@@ -295,9 +275,9 @@ const hasProducts = computed(() => (props.products?.data ?? []).length > 0);
         <div class="rounded-xl bg-base-100/60 p-3 sm:p-4 space-y-3">
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <div class="form-control">
-                    <label class="label py-0.5">
-                        <span class="label-text text-xs">Search</span>
-                    </label>
+                    <label class="label py-0.5"
+                        ><span class="label-text text-xs">Search</span></label
+                    >
                     <input
                         v-model="search"
                         type="text"
@@ -306,11 +286,10 @@ const hasProducts = computed(() => (props.products?.data ?? []).length > 0);
                         @input="onSearchInput($event.target.value)"
                     />
                 </div>
-
                 <div class="form-control">
-                    <label class="label py-0.5">
-                        <span class="label-text text-xs">Category</span>
-                    </label>
+                    <label class="label py-0.5"
+                        ><span class="label-text text-xs">Category</span></label
+                    >
                     <select
                         v-model="category"
                         class="select select-sm select-bordered w-full text-xs"
@@ -321,11 +300,12 @@ const hasProducts = computed(() => (props.products?.data ?? []).length > 0);
                         </option>
                     </select>
                 </div>
-
                 <div class="form-control">
-                    <label class="label py-0.5">
-                        <span class="label-text text-xs">Stock State</span>
-                    </label>
+                    <label class="label py-0.5"
+                        ><span class="label-text text-xs"
+                            >Stock State</span
+                        ></label
+                    >
                     <select
                         v-model="stockState"
                         class="select select-sm select-bordered w-full text-xs"
@@ -340,7 +320,6 @@ const hasProducts = computed(() => (props.products?.data ?? []).length > 0);
                         </option>
                     </select>
                 </div>
-
                 <div class="flex items-end gap-2">
                     <button
                         type="button"
@@ -353,9 +332,8 @@ const hasProducts = computed(() => (props.products?.data ?? []).length > 0);
             </div>
         </div>
 
-        <!-- Split: low stock + out of stock -->
+        <!-- Low Stock + Out of Stock -->
         <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <!-- Low stock -->
             <div class="rounded-xl bg-base-100/60 p-3 sm:p-4">
                 <div class="flex items-center justify-between mb-3">
                     <h2 class="text-sm font-bold flex items-center gap-2">
@@ -365,8 +343,8 @@ const hasProducts = computed(() => (props.products?.data ?? []).length > 0);
                         Low Stock Alerts
                     </h2>
                     <span
-                        class="badge badge-sm badge-warning"
                         v-if="lowStockList.length"
+                        class="badge badge-sm badge-warning"
                     >
                         {{ lowStockList.length }} shown
                     </span>
@@ -398,9 +376,8 @@ const hasProducts = computed(() => (props.products?.data ?? []).length > 0);
                                 {{ p.stock }} / {{ p.reorder_level }}
                                 <span
                                     class="text-[10px] font-normal opacity-60"
+                                    >{{ p.unit }}</span
                                 >
-                                    {{ p.unit }}
-                                </span>
                             </p>
                             <p class="text-[10px] opacity-60">Reorder soon</p>
                         </div>
@@ -408,7 +385,6 @@ const hasProducts = computed(() => (props.products?.data ?? []).length > 0);
                 </div>
             </div>
 
-            <!-- Out of stock -->
             <div class="rounded-xl bg-base-100/60 p-3 sm:p-4">
                 <div class="flex items-center justify-between mb-3">
                     <h2 class="text-sm font-bold flex items-center gap-2">
@@ -418,8 +394,8 @@ const hasProducts = computed(() => (props.products?.data ?? []).length > 0);
                         Out of Stock
                     </h2>
                     <span
-                        class="badge badge-sm badge-error"
                         v-if="outOfStockList.length"
+                        class="badge badge-sm badge-error"
                     >
                         {{ outOfStockList.length }} shown
                     </span>
@@ -429,7 +405,7 @@ const hasProducts = computed(() => (props.products?.data ?? []).length > 0);
                     v-if="!outOfStockList.length"
                     class="flex h-24 items-center justify-center text-xs opacity-60"
                 >
-                    No products are out of stock. Nice.
+                    No products are out of stock.
                 </div>
 
                 <div v-else class="space-y-2">
@@ -451,9 +427,8 @@ const hasProducts = computed(() => (props.products?.data ?? []).length > 0);
                                 0
                                 <span
                                     class="text-[10px] font-normal opacity-60"
+                                    >{{ p.unit }}</span
                                 >
-                                    {{ p.unit }}
-                                </span>
                             </p>
                             <p class="text-[10px] opacity-60">Restock now</p>
                         </div>
@@ -462,13 +437,13 @@ const hasProducts = computed(() => (props.products?.data ?? []).length > 0);
             </div>
         </div>
 
-        <!-- Category breakdown -->
+        <!-- Category Breakdown -->
         <div class="rounded-xl bg-base-100/60 p-3 sm:p-4">
             <div class="flex items-center justify-between mb-3">
                 <h2 class="text-sm font-bold">By Category</h2>
-                <span class="text-[11px] opacity-60">
-                    {{ categoryBreakdown.length }} categories
-                </span>
+                <span class="text-[11px] opacity-60"
+                    >{{ categoryBreakdown.length }} categories</span
+                >
             </div>
 
             <div
@@ -514,13 +489,13 @@ const hasProducts = computed(() => (props.products?.data ?? []).length > 0);
             </div>
         </div>
 
-        <!-- All products -->
+        <!-- All Products -->
         <div class="rounded-xl bg-base-100/60 p-3 sm:p-4">
             <div class="flex items-center justify-between mb-3">
                 <h2 class="text-sm font-bold">All Products</h2>
-                <span class="text-[11px] opacity-60">
-                    {{ products.total }} total
-                </span>
+                <span class="text-[11px] opacity-60"
+                    >{{ products.total }} total</span
+                >
             </div>
 
             <div
@@ -592,6 +567,11 @@ const hasProducts = computed(() => (props.products?.data ?? []).length > 0);
                                 <p class="text-[10px] opacity-60">
                                     {{ p.sku }}
                                 </p>
+                                <span
+                                    v-if="!p.sellable"
+                                    class="badge badge-ghost badge-xs mt-1"
+                                    >Non-sellable</span
+                                >
                             </td>
                             <td class="text-xs hidden sm:table-cell">
                                 {{ p.category }}
@@ -607,9 +587,9 @@ const hasProducts = computed(() => (props.products?.data ?? []).length > 0);
                                 >
                                     {{ number(p.stock) }}
                                 </span>
-                                <span class="text-[10px] opacity-60 ml-1">
-                                    {{ p.unit }}
-                                </span>
+                                <span class="text-[10px] opacity-60 ml-1">{{
+                                    p.unit
+                                }}</span>
                             </td>
                             <td class="hidden md:table-cell">
                                 <span
@@ -632,7 +612,6 @@ const hasProducts = computed(() => (props.products?.data ?? []).length > 0);
                 </table>
             </div>
 
-            <!-- Pagination -->
             <div
                 v-if="products.links && products.links.length > 3"
                 class="mt-4 flex justify-center"

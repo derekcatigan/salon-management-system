@@ -8,7 +8,9 @@ use Illuminate\Database\Eloquent\Model;
 
 #[Fillable([
     'reference_no', 'cashier_id', 'business_date', 'subtotal', 'discount',
-    'promo_discount', 'total', 'amount_paid', 'change_due', 'payment_method',
+    'promo_discount', 'percentage_discount', 'referral_discount', 'referral_name',
+    'commission', 'commission_type', 'commission_note',
+    'total', 'amount_paid', 'change_due', 'payment_method',
     'status', 'notes', 'applied_promos',
 ])]
 class Sale extends Model
@@ -22,6 +24,9 @@ class Sale extends Model
             'subtotal' => 'decimal:2',
             'discount' => 'decimal:2',
             'promo_discount' => 'decimal:2',
+            'percentage_discount' => 'decimal:2',
+            'referral_discount' => 'decimal:2',
+            'commission' => 'decimal:2',
             'total' => 'decimal:2',
             'amount_paid' => 'decimal:2',
             'change_due' => 'decimal:2',

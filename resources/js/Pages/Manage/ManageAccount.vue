@@ -1,11 +1,16 @@
 <!-- resources/js/Pages/Manage/ManageAccount.vue -->
 <script setup>
 import { ref, computed } from "vue";
-import { router, useForm } from "@inertiajs/vue3";
+import { router, useForm, usePage } from "@inertiajs/vue3";
 import { toast } from "vue-sonner";
 import Layout from "@/Layouts/Layout.vue";
 
 defineOptions({ layout: Layout });
+
+const page = usePage();
+
+/* Role check — staff = view only, admin = full access */
+const isAdmin = computed(() => page.props.auth?.role === "Admin");
 
 const props = defineProps({
     roles: { type: Array, required: true },
@@ -179,12 +184,12 @@ function selectUser(user) {
 }
 
 function enableEdit() {
-    if (!hasUser.value) return;
+    if (!hasUser.value || !isAdmin.value) return;
     isEditing.value = true;
 }
 
 function save() {
-    if (!hasUser.value) return;
+    if (!hasUser.value || !isAdmin.value) return;
     form.put(route("manage.account.update", selectedUser.value.id), {
         preserveScroll: true,
         onSuccess: () => {
@@ -196,7 +201,7 @@ function save() {
 }
 
 function openDeleteModal() {
-    if (!hasUser.value) return;
+    if (!hasUser.value || !isAdmin.value) return;
     showDeleteModal.value = true;
 }
 
@@ -205,7 +210,7 @@ function closeDeleteModal() {
 }
 
 function confirmDelete() {
-    if (!hasUser.value) return;
+    if (!hasUser.value || !isAdmin.value) return;
 
     deleting.value = true;
 
@@ -229,6 +234,7 @@ function cancelEdit() {
 }
 
 function openCreateModal() {
+    if (!isAdmin.value) return;
     createForm.reset();
     createForm.clearErrors();
     showCreatePassword.value = false;
@@ -241,6 +247,7 @@ function closeCreateModal() {
 }
 
 function submitCreate() {
+    if (!isAdmin.value) return;
     createForm.profile.birthdate = normalizeDate(createForm.profile.birthdate);
 
     createForm.post(route("manage.account.store"), {
@@ -258,6 +265,28 @@ function submitCreate() {
 <template>
     <div>
         <div class="mx-auto max-w-7xl space-y-4 p-3 sm:p-5 lg:p-6">
+            <!-- Read-only banner for staff -->
+            <div
+                v-if="!isAdmin"
+                class="rounded-lg border flex items-start gap-2.5 px-3 py-2.5 text-xs"
+                style="
+                    background-color: #fdf0f3;
+                    border-color: #f4d9dd;
+                    color: #7a2f3d;
+                "
+                role="alert"
+            >
+                <i
+                    class="hgi hgi-stroke hgi-rounded hgi-information-circle text-base shrink-0 mt-0.5"
+                    style="color: #c9a44c"
+                ></i>
+                <span>
+                    <strong>View-only mode.</strong>
+                    You can search and view account details, but only
+                    administrators can create, edit, or delete accounts.
+                </span>
+            </div>
+
             <!-- Top bar -->
             <div
                 class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
@@ -290,8 +319,8 @@ function submitCreate() {
                     </button>
                 </div>
 
-                <!-- Action Buttons -->
-                <div class="flex flex-wrap items-center gap-2">
+                <!-- Action Buttons (admin only) -->
+                <div v-if="isAdmin" class="flex flex-wrap items-center gap-2">
                     <button
                         type="button"
                         class="btn btn-xs sm:btn-sm btn-secondary"
@@ -462,7 +491,10 @@ function submitCreate() {
                                 type="email"
                                 :readonly="!isEditing"
                                 class="input input-sm input-bordered w-full text-xs"
-                                :class="{ 'input-error': form.errors.email }"
+                                :class="{
+                                    'input-error': form.errors.email,
+                                    'opacity-70 cursor-not-allowed': !isEditing,
+                                }"
                                 placeholder="user@example.com"
                             />
                             <label
@@ -486,7 +518,8 @@ function submitCreate() {
                                 v-model="form.role"
                                 :class="{
                                     'select-error': form.errors.role,
-                                    'pointer-events-none': !isEditing,
+                                    'pointer-events-none opacity-70':
+                                        !isEditing,
                                 }"
                                 class="select select-sm select-bordered w-full text-xs"
                                 :tabindex="isEditing ? 0 : -1"
@@ -518,7 +551,8 @@ function submitCreate() {
                                 v-model="form.status"
                                 :class="{
                                     'select-error': form.errors.status,
-                                    'pointer-events-none': !isEditing,
+                                    'pointer-events-none opacity-70':
+                                        !isEditing,
                                 }"
                                 class="select select-sm select-bordered w-full text-xs capitalize"
                                 :tabindex="isEditing ? 0 : -1"
@@ -567,6 +601,7 @@ function submitCreate() {
                                 :class="{
                                     'input-error':
                                         form.errors['profile.firstname'],
+                                    'opacity-70 cursor-not-allowed': !isEditing,
                                 }"
                                 placeholder="Enter first name"
                             />
@@ -594,6 +629,9 @@ function submitCreate() {
                                 type="text"
                                 :readonly="!isEditing"
                                 class="input input-sm input-bordered w-full text-xs"
+                                :class="{
+                                    'opacity-70 cursor-not-allowed': !isEditing,
+                                }"
                                 placeholder="Enter middle name (optional)"
                             />
                         </div>
@@ -612,6 +650,7 @@ function submitCreate() {
                                 :class="{
                                     'input-error':
                                         form.errors['profile.lastname'],
+                                    'opacity-70 cursor-not-allowed': !isEditing,
                                 }"
                                 placeholder="Enter last name"
                             />
@@ -637,7 +676,8 @@ function submitCreate() {
                                 :class="{
                                     'select-error':
                                         form.errors['profile.suffix'],
-                                    'pointer-events-none': !isEditing,
+                                    'pointer-events-none opacity-70':
+                                        !isEditing,
                                 }"
                                 class="select select-sm select-bordered w-full text-xs"
                                 :tabindex="isEditing ? 0 : -1"
@@ -675,6 +715,7 @@ function submitCreate() {
                                 :class="{
                                     'input-error':
                                         form.errors['profile.contact'],
+                                    'opacity-70 cursor-not-allowed': !isEditing,
                                 }"
                                 placeholder="09XX XXX XXXX"
                             />
@@ -700,6 +741,9 @@ function submitCreate() {
                                 type="date"
                                 :readonly="!isEditing"
                                 class="input input-sm input-bordered w-full text-xs"
+                                :class="{
+                                    'opacity-70 cursor-not-allowed': !isEditing,
+                                }"
                             />
                         </div>
 
@@ -714,13 +758,16 @@ function submitCreate() {
                                 type="text"
                                 :readonly="!isEditing"
                                 class="input input-sm input-bordered w-full text-xs"
+                                :class="{
+                                    'opacity-70 cursor-not-allowed': !isEditing,
+                                }"
                                 placeholder="Enter complete address"
                             />
                         </div>
                     </div>
 
                     <div
-                        v-if="isEditing"
+                        v-if="isEditing && isAdmin"
                         class="mt-4 flex justify-end border-t border-base-200/70 pt-3"
                     >
                         <button
@@ -832,9 +879,9 @@ function submitCreate() {
                                 </p>
                             </div>
 
-                            <span class="badge badge-ghost badge-sm">
-                                {{ titleCase(user.role) }}
-                            </span>
+                            <span class="badge badge-ghost badge-sm">{{
+                                titleCase(user.role)
+                            }}</span>
                             <span
                                 class="badge badge-sm"
                                 :class="{

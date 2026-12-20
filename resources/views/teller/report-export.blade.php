@@ -41,8 +41,8 @@
 
         th,
         td {
-            padding: 5px 6px;
-            font-size: 9.5px;
+            padding: 4px 5px;
+            font-size: 8.5px;
         }
 
         th {
@@ -101,8 +101,14 @@
                 <tr>
                     <th>Business Date</th>
                     <th>Cashier</th>
-                    <th class="center">Transactions</th>
+                    <th class="center">Txns</th>
                     <th class="right">Revenue</th>
+                    <th class="right">Subtotal</th>
+                    <th class="right">Discounts</th>
+                    <th class="right">Promo</th>
+                    <th class="right">% Disc</th>
+                    <th class="right">Referral</th>
+                    <th class="right">Commission</th>
                     <th class="right">Beginning</th>
                     <th class="right">Cash In</th>
                     <th class="right">Cash Out</th>
@@ -116,6 +122,12 @@
                         <td>{{ $d['cashier_name'] }}</td>
                         <td class="center">{{ $d['sale_count'] }}</td>
                         <td class="right">₱{{ number_format($d['total_revenue'], 2) }}</td>
+                        <td class="right">₱{{ number_format($d['subtotal'], 2) }}</td>
+                        <td class="right">₱{{ number_format($d['discount_total'], 2) }}</td>
+                        <td class="right">₱{{ number_format($d['promo_discount'], 2) }}</td>
+                        <td class="right">₱{{ number_format($d['percentage_discount'], 2) }}</td>
+                        <td class="right">₱{{ number_format($d['referral_discount'], 2) }}</td>
+                        <td class="right">₱{{ number_format($d['commission_total'], 2) }}</td>
                         <td class="right">₱{{ number_format($d['cash_beginning'], 2) }}</td>
                         <td class="right">₱{{ number_format($d['cash_in'], 2) }}</td>
                         <td class="right">₱{{ number_format($d['cash_out'], 2) }}</td>
@@ -127,6 +139,12 @@
                     <td colspan="2">TOTALS</td>
                     <td class="center">{{ $totals['sale_count'] }}</td>
                     <td class="right">₱{{ number_format($totals['total_revenue'], 2) }}</td>
+                    <td class="right">₱{{ number_format($totals['subtotal'], 2) }}</td>
+                    <td class="right">₱{{ number_format($totals['discount_total'], 2) }}</td>
+                    <td class="right">₱{{ number_format($totals['promo_discount'], 2) }}</td>
+                    <td class="right">₱{{ number_format($totals['percentage_discount'], 2) }}</td>
+                    <td class="right">₱{{ number_format($totals['referral_discount'], 2) }}</td>
+                    <td class="right">₱{{ number_format($totals['commission_total'], 2) }}</td>
                     <td class="right">₱{{ number_format($totals['cash_beginning'], 2) }}</td>
                     <td class="right">₱{{ number_format($totals['cash_in'], 2) }}</td>
                     <td class="right">₱{{ number_format($totals['cash_out'], 2) }}</td>

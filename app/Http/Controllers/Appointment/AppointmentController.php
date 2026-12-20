@@ -5,8 +5,11 @@ namespace App\Http\Controllers\Appointment;
 use App\Enum\BookingStatusEnum;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Manage\ScheduleController;
+use App\Http\Requests\Website\CancelBookingRequest;
+use App\Http\Requests\Website\RescheduleBookingRequest;
 use App\Http\Requests\Website\StoreBookingRequest;
 use App\Models\Booking;
+use App\Models\BookingAction;
 use App\Models\BookingItem;
 use App\Models\BookingSchedule;
 use App\Models\Promo;
@@ -74,6 +77,29 @@ class AppointmentController extends Controller
             $booking = Booking::with('items')
                 ->forCustomer($user?->id ?? '')
                 ->find($request->input('edit'));
+
+            if ($booking && $booking->isEditable() && $booking->isAutoCancellable()) {
+                DB::transaction(function () use ($booking) {
+                    $booking->update(['status' => BookingStatusEnum::Cancelled->value]);
+
+                    BookingAction::create([
+                        'booking_id' => $booking->id,
+                        'user_id' => $booking->customer_id,
+                        'action' => 'cancelled',
+                        'reason' => 'Auto-cancelled — appointment date passed',
+                        'notes' => null,
+                        'meta' => [
+                            'old_status' => BookingStatusEnum::Pending->value,
+                            'new_status' => BookingStatusEnum::Cancelled->value,
+                            'booking_date' => $booking->booking_date->format('Y-m-d'),
+                            'time_slot' => $booking->time_slot,
+                            'auto' => true,
+                        ],
+                    ]);
+                });
+
+                $booking = null;
+            }
 
             if ($booking && $booking->isEditable()) {
                 $editing = [
@@ -300,6 +326,31 @@ class AppointmentController extends Controller
             abort(403);
         }
 
+        if ($booking->isAutoCancellable()) {
+            DB::transaction(function () use ($booking) {
+                $booking->update(['status' => BookingStatusEnum::Cancelled->value]);
+
+                BookingAction::create([
+                    'booking_id' => $booking->id,
+                    'user_id' => $booking->customer_id,
+                    'action' => 'cancelled',
+                    'reason' => 'Auto-cancelled — appointment date passed',
+                    'notes' => null,
+                    'meta' => [
+                        'old_status' => BookingStatusEnum::Pending->value,
+                        'new_status' => BookingStatusEnum::Cancelled->value,
+                        'booking_date' => $booking->booking_date->format('Y-m-d'),
+                        'time_slot' => $booking->time_slot,
+                        'auto' => true,
+                    ],
+                ]);
+            });
+
+            return back()->withErrors([
+                'service_ids' => 'This appointment date has passed and has been auto-cancelled.',
+            ]);
+        }
+
         if (! $booking->isEditable()) {
             return back()->withErrors([
                 'service_ids' => 'This booking can no longer be edited because it is '.
@@ -378,7 +429,7 @@ class AppointmentController extends Controller
 
         return redirect()
             ->route('appointment.history.index')
-            ->with('success', "Booking {$booking->reference_no} updated.");
+            ->with('success', 'That appointment date has passed and has been auto-cancelled.');
     }
 
     private function isPastSlot(string $date, string $slot): bool
@@ -394,5 +445,195 @@ class AppointmentController extends Controller
         }
 
         return $slotTime->isPast();
+    }
+
+    public function cancel(CancelBookingRequest $request, Booking $booking): RedirectResponse
+    {
+        $user = $request->user();
+
+        if ($booking->customer_id !== $user->id) {
+            abort(403);
+        }
+
+        if (! $booking->isCancellable()) {
+            return back()->withErrors([
+                'reason' => 'This booking can no longer be cancelled because it is '.
+                    strtolower($booking->status->label()).'.',
+            ]);
+        }
+
+        $data = $request->validated();
+
+        try {
+            DB::transaction(function () use ($booking, $user, $data) {
+                // Re-check inside the transaction with a lock to avoid races
+                $fresh = Booking::query()->whereKey($booking->id)->lockForUpdate()->first();
+
+                if (! $fresh || ! $fresh->isCancellable()) {
+                    throw new \RuntimeException('This booking can no longer be cancelled.');
+                }
+
+                $oldStatus = $fresh->status->value;
+
+                $fresh->update(['status' => BookingStatusEnum::Cancelled->value]);
+
+                BookingAction::create([
+                    'booking_id' => $fresh->id,
+                    'user_id' => $user->id,
+                    'action' => 'cancelled',
+                    'reason' => $data['reason'],
+                    'notes' => $data['notes'] ?? null,
+                    'meta' => [
+                        'old_status' => $oldStatus,
+                        'new_status' => BookingStatusEnum::Cancelled->value,
+                        'booking_date' => $fresh->booking_date->format('Y-m-d'),
+                        'time_slot' => $fresh->time_slot,
+                    ],
+                ]);
+            });
+        } catch (\RuntimeException $e) {
+            return back()->withErrors(['reason' => $e->getMessage()]);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return back()->withErrors(['reason' => 'Something went wrong while cancelling. Please try again.']);
+        }
+
+        return redirect()
+            ->route('appointment.history.index')
+            ->with('success', "Booking {$booking->reference_no} has been cancelled.");
+    }
+
+    public function reschedule(RescheduleBookingRequest $request, Booking $booking): RedirectResponse
+    {
+        $user = $request->user();
+
+        if ($booking->customer_id !== $user->id) {
+            abort(403);
+        }
+
+        if (! $booking->isReschedulable()) {
+            return back()->withErrors([
+                'booking_date' => $booking->isCancellable()
+                    ? 'This appointment date has already passed and can no longer be rescheduled.'
+                    : 'This booking can no longer be rescheduled because it is '.
+                        strtolower($booking->status->label()).'.',
+            ]);
+        }
+
+        $data = $request->validated();
+
+        // No-op check
+        if (
+            $booking->booking_date->format('Y-m-d') === $data['booking_date'] &&
+            $booking->time_slot === $data['time_slot']
+        ) {
+            return back()->withErrors([
+                'booking_date' => 'You picked the same date and time. Please choose a different slot.',
+            ]);
+        }
+
+        if ($this->isPastSlot($data['booking_date'], $data['time_slot'])) {
+            return back()
+                ->withErrors(['time_slot' => 'That time slot has already passed. Please choose another.'])
+                ->withInput();
+        }
+
+        try {
+            DB::transaction(function () use ($booking, $user, $data) {
+                // Lock the booking to prevent concurrent reschedules
+                $fresh = Booking::query()->whereKey($booking->id)->lockForUpdate()->first();
+
+                if (! $fresh || ! $fresh->isReschedulable()) {
+                    throw new \RuntimeException('This booking can no longer be rescheduled.');
+                }
+
+                // Lock the target schedule row for capacity check
+                $schedule = BookingSchedule::query()
+                    ->whereDate('date', $data['booking_date'])
+                    ->where('time_slot', $data['time_slot'])
+                    ->lockForUpdate()
+                    ->first();
+
+                $max = $schedule?->max_bookings ?? ScheduleController::DEFAULT_MAX_BOOKINGS;
+                $blocked = $schedule && ! $schedule->is_available;
+
+                if ($blocked) {
+                    throw new \RuntimeException('That time slot is not available.');
+                }
+
+                $activeCount = Booking::query()
+                    ->whereDate('booking_date', $data['booking_date'])
+                    ->where('time_slot', $data['time_slot'])
+                    ->whereIn('status', [
+                        BookingStatusEnum::Pending->value,
+                        BookingStatusEnum::Confirmed->value,
+                        BookingStatusEnum::Completed->value,
+                    ])
+                    ->whereKeyNot($fresh->id)
+                    ->count();
+
+                if ($activeCount >= $max) {
+                    throw new \RuntimeException('That time slot is fully booked. Please choose another.');
+                }
+
+                // Prevent overlapping services on the same slot for this customer
+                $overlap = BookingItem::query()
+                    ->whereHas('booking', function ($q) use ($user, $fresh, $data) {
+                        $q->where('customer_id', $user->id)
+                            ->whereKeyNot($fresh->id)
+                            ->whereDate('booking_date', $data['booking_date'])
+                            ->where('time_slot', $data['time_slot'])
+                            ->whereIn('status', [
+                                BookingStatusEnum::Pending->value,
+                                BookingStatusEnum::Confirmed->value,
+                            ]);
+                    })
+                    ->whereIn('service_id', $fresh->items()->pluck('service_id'))
+                    ->exists();
+
+                if ($overlap) {
+                    throw new \RuntimeException(
+                        'You already have an active booking for one of these services at that date and time.'
+                    );
+                }
+
+                $oldDate = $fresh->booking_date->format('Y-m-d');
+                $oldSlot = $fresh->time_slot;
+
+                $fresh->fill([
+                    'booking_date' => $data['booking_date'],
+                    'time_slot' => $data['time_slot'],
+                ])->save();
+
+                BookingAction::create([
+                    'booking_id' => $fresh->id,
+                    'user_id' => $user->id,
+                    'action' => 'rescheduled',
+                    'reason' => $data['reason'],
+                    'notes' => $data['notes'] ?? null,
+                    'meta' => [
+                        'old_date' => $oldDate,
+                        'old_slot' => $oldSlot,
+                        'new_date' => $data['booking_date'],
+                        'new_slot' => $data['time_slot'],
+                    ],
+                ]);
+            });
+        } catch (\RuntimeException $e) {
+            return back()
+                ->withErrors(['time_slot' => $e->getMessage()])
+                ->withInput();
+        } catch (\Throwable $e) {
+            report($e);
+
+            return back()
+                ->withErrors(['time_slot' => 'Something went wrong while rescheduling. Please try again.'])
+                ->withInput();
+        }
+
+        return redirect()
+            ->route('appointment.history.index')
+            ->with('success', "Booking {$booking->reference_no} has been rescheduled.");
     }
 }

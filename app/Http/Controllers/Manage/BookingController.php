@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Manage;
 
 use App\Enum\BookingStatusEnum;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Manage\StoreBookingActionRequest;
 use App\Http\Requests\Manage\UpdateBookingStatusRequest;
 use App\Models\Booking;
+use App\Models\BookingAction;
 use App\Models\BookingSchedule;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
@@ -23,7 +25,13 @@ class BookingController extends Controller
         $to = $request->query('to');
         $search = trim((string) $request->query('q', ''));
 
-        $query = Booking::query()->with(['customer:id,email', 'customer.profile']);
+        $query = Booking::query()->with([
+            'customer:id,email',
+            'customer.profile',
+            'items',
+            'actions.user:id,email',
+            'actions.user.profile',
+        ]);
 
         if ($status !== 'all' && in_array($status, BookingStatusEnum::values(), true)) {
             $query->where('status', $status);
@@ -72,6 +80,23 @@ class BookingController extends Controller
                 'customer_email' => $b->customer?->email,
                 'customer_name' => $this->composeCustomerName($b->customer),
                 'created_at' => $b->created_at?->format('Y-m-d H:i'),
+                'items' => $b->items->map(fn ($i) => [
+                    'id' => $i->id,
+                    'service_name' => $i->service_name,
+                    'service_category' => $i->service_category,
+                    'service_price' => (float) $i->service_price,
+                    'service_duration' => $i->service_duration,
+                ])->values(),
+                'actions' => $b->actions->map(fn (BookingAction $a) => [
+                    'id' => $a->id,
+                    'action' => $a->action,
+                    'reason' => $a->reason,
+                    'notes' => $a->notes,
+                    'meta' => $a->meta,
+                    'created_at' => $a->created_at?->format('Y-m-d H:i'),
+                    'by_system' => (bool) ($a->meta['auto'] ?? false),
+                    'by_name' => $this->composeCustomerName($a->user),
+                ])->values(),
             ]);
 
         // Stats — respect date filter only, not status
@@ -118,9 +143,30 @@ class BookingController extends Controller
     {
         $newStatus = BookingStatusEnum::from($request->validated('status'));
         $oldStatus = $booking->status;
+        $reason = trim((string) $request->validated('reason', ''));
+        $notes = $request->validated('notes');
 
-        DB::transaction(function () use ($booking, $oldStatus, $newStatus) {
+        DB::transaction(function () use ($booking, $oldStatus, $newStatus, $reason, $notes, $request) {
             $booking->update(['status' => $newStatus]);
+
+            // Record a BookingAction for cancelled / reactivated transitions
+            if ($newStatus === BookingStatusEnum::Cancelled
+                && in_array($oldStatus->value, ['pending', 'confirmed'], true)) {
+                BookingAction::create([
+                    'booking_id' => $booking->id,
+                    'user_id' => $request->user()->id,
+                    'action' => 'cancelled',
+                    'reason' => $reason !== '' ? $reason : 'Cancelled by staff',
+                    'notes' => $notes,
+                    'meta' => [
+                        'old_status' => $oldStatus->value,
+                        'new_status' => $newStatus->value,
+                        'booking_date' => $booking->booking_date->format('Y-m-d'),
+                        'time_slot' => $booking->time_slot,
+                        'by_staff' => true,
+                    ],
+                ]);
+            }
 
             // Re-open the schedule slot when a booking is cancelled
             if ($newStatus === BookingStatusEnum::Cancelled
@@ -131,7 +177,7 @@ class BookingController extends Controller
                     ->update([
                         'is_available' => true,
                         'note' => 'Cancelled by staff',
-                        'updated_by' => request()->user()->id,
+                        'updated_by' => $request->user()->id,
                     ]);
             }
 
@@ -146,7 +192,7 @@ class BookingController extends Controller
                     [
                         'is_available' => false,
                         'note' => 'Reactivated by staff',
-                        'updated_by' => request()->user()->id,
+                        'updated_by' => $request->user()->id,
                     ]
                 );
             }
@@ -156,6 +202,42 @@ class BookingController extends Controller
             'success',
             "Booking {$booking->reference_no} status updated to {$newStatus->label()}."
         );
+    }
+
+    /**
+     * Add a reason / note to any booking without changing its status.
+     * Useful for staff to record a customer call, complaint, etc.
+     */
+    public function storeAction(StoreBookingActionRequest $request, Booking $booking): RedirectResponse
+    {
+        $data = $request->validated();
+
+        BookingAction::create([
+            'booking_id' => $booking->id,
+            'user_id' => $request->user()->id,
+            'action' => $data['action'],
+            'reason' => $data['reason'],
+            'notes' => $data['notes'] ?? null,
+            'meta' => [
+                'by_staff' => true,
+                'booking_date' => $booking->booking_date->format('Y-m-d'),
+                'time_slot' => $booking->time_slot,
+            ],
+        ]);
+
+        return back()->with('success', 'Reason added to booking.');
+    }
+
+    public function updateAction(UpdateBookingStatusRequest $request, BookingAction $action): RedirectResponse
+    {
+        $data = $request->validated();
+
+        $action->update([
+            'reason' => $data['reason'],
+            'notes' => $data['notes'] ?? null,
+        ]);
+
+        return back()->with('success', 'Reason updated.');
     }
 
     private function composeCustomerName(?User $user): ?string

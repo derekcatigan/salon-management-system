@@ -184,9 +184,7 @@ function removeItem(item) {
     cart.value = cart.value.filter((c) => c.key !== item.key);
 }
 
-/* ------------------------------------------------------------------ */
-/* Promo logic — mirrors the server for live cart preview              */
-/* ------------------------------------------------------------------ */
+/* Promo logic — mirrors the server for live cart preview */
 function promoApplies(promo, itemType, itemId) {
     if (promo.applies_to === "all") return true;
     if (promo.applies_to !== itemType) return false;
@@ -304,6 +302,12 @@ function closeRecentSalesModal() {
 /* Checkout modal */
 const showCheckout = ref(false);
 const discount = ref(0);
+const percentageDiscount = ref(0);
+const referralName = ref("");
+const referralDiscount = ref(0);
+const commission = ref(0);
+const commissionType = ref("fixed");
+const commissionNote = ref("");
 const amountPaid = ref(0);
 const paymentMethod = ref("cash");
 const notes = ref("");
@@ -314,12 +318,66 @@ const denominationInputs = ref(
     Object.fromEntries(denominations.map((d) => [d, 0])),
 );
 
+/* Discount chain (mirrors server) */
+const percentageDiscountAmount = computed(() => {
+    const pct = Number(percentageDiscount.value || 0);
+    if (pct <= 0) return 0;
+    const amount = (subtotal.value * pct) / 100;
+    return Math.round(Math.min(amount, subtotal.value) * 100) / 100;
+});
+
+const afterPercentage = computed(
+    () =>
+        Math.round((subtotal.value - percentageDiscountAmount.value) * 100) /
+        100,
+);
+
+const referralDiscountAmount = computed(() => {
+    const r = Number(referralDiscount.value || 0);
+    if (r <= 0) return 0;
+    return Math.round(Math.min(r, afterPercentage.value) * 100) / 100;
+});
+
+const afterReferral = computed(
+    () =>
+        Math.round(
+            (afterPercentage.value - referralDiscountAmount.value) * 100,
+        ) / 100,
+);
+
+const manualDiscountAmount = computed(() => {
+    const d = Number(discount.value || 0);
+    if (d <= 0) return 0;
+    return Math.round(Math.min(d, afterReferral.value) * 100) / 100;
+});
+
 const total = computed(() =>
     Math.max(
         0,
-        Math.round((subtotal.value - Number(discount.value || 0)) * 100) / 100,
+        Math.round((afterReferral.value - manualDiscountAmount.value) * 100) /
+            100,
     ),
 );
+
+const totalDiscountAmount = computed(
+    () =>
+        Math.round(
+            (promoDiscountTotal.value +
+                percentageDiscountAmount.value +
+                referralDiscountAmount.value +
+                manualDiscountAmount.value) *
+                100,
+        ) / 100,
+);
+
+const commissionAmount = computed(() => {
+    const c = Number(commission.value || 0);
+    if (c <= 0) return 0;
+    if (commissionType.value === "percentage") {
+        return Math.round(((total.value * c) / 100) * 100) / 100;
+    }
+    return Math.round(c * 100) / 100;
+});
 
 const change = computed(() =>
     Math.max(
@@ -345,6 +403,12 @@ function openCheckout() {
         return;
     }
     discount.value = 0;
+    percentageDiscount.value = 0;
+    referralName.value = "";
+    referralDiscount.value = 0;
+    commission.value = 0;
+    commissionType.value = "fixed";
+    commissionNote.value = "";
     amountPaid.value = 0;
     paymentMethod.value = "cash";
     notes.value = "";
@@ -378,6 +442,12 @@ function submitCheckout() {
             })),
         booking_ids: bookingIds.value,
         discount: Number(discount.value || 0),
+        percentage_discount: Number(percentageDiscount.value || 0),
+        referral_discount: Number(referralDiscount.value || 0),
+        referral_name: referralName.value || null,
+        commission: Number(commission.value || 0),
+        commission_type: commissionType.value,
+        commission_note: commissionNote.value || null,
         amount_paid:
             paymentMethod.value === "cash"
                 ? Number(amountPaid.value || 0)
@@ -1214,7 +1284,7 @@ function formatDate(dateStr) {
     <!-- CHECKOUT MODAL -->
     <dialog class="modal" :class="{ 'modal-open': showCheckout }">
         <div
-            class="modal-box w-11/12 max-w-lg p-4 sm:p-6 max-h-[90vh] overflow-y-auto"
+            class="modal-box w-11/12 max-w-2xl p-4 sm:p-6 max-h-[92vh] overflow-y-auto"
         >
             <div class="flex items-center justify-between mb-1">
                 <h3 class="text-sm font-bold">Checkout</h3>
@@ -1229,6 +1299,7 @@ function formatDate(dateStr) {
             <div class="divider my-1"></div>
 
             <div class="space-y-3">
+                <!-- Items summary -->
                 <div class="rounded-lg bg-base-200/40 p-2">
                     <div class="max-h-32 space-y-1 overflow-y-auto">
                         <div
@@ -1244,10 +1315,171 @@ function formatDate(dateStr) {
                             }}</span>
                         </div>
                     </div>
-                    <div
-                        class="mt-2 flex justify-between border-t border-base-300 pt-2 text-xs"
+                </div>
+
+                <!-- DISCOUNTS -->
+                <div class="rounded-lg bg-base-200/40 p-3 space-y-3">
+                    <p
+                        class="text-[11px] font-semibold uppercase tracking-wider opacity-60"
                     >
-                        <span>Subtotal</span>
+                        Discounts
+                    </p>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div class="form-control">
+                            <label class="label py-0.5">
+                                <span class="label-text text-xs"
+                                    >Percentage discount (%)</span
+                                >
+                            </label>
+                            <input
+                                v-model.number="percentageDiscount"
+                                type="number"
+                                min="0"
+                                max="100"
+                                step="0.01"
+                                class="input input-sm input-bordered w-full text-xs"
+                                placeholder="0"
+                            />
+                            <span
+                                v-if="percentageDiscount > 0"
+                                class="text-[10px] opacity-60 mt-0.5"
+                            >
+                                = −{{ money(percentageDiscountAmount) }}
+                            </span>
+                        </div>
+
+                        <div class="form-control">
+                            <label class="label py-0.5">
+                                <span class="label-text text-xs"
+                                    >Extra fixed discount (₱)</span
+                                >
+                            </label>
+                            <input
+                                v-model.number="discount"
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                class="input input-sm input-bordered w-full text-xs"
+                                placeholder="0"
+                            />
+                            <span
+                                v-if="discount > 0"
+                                class="text-[10px] opacity-60 mt-0.5"
+                            >
+                                = −{{ money(manualDiscountAmount) }}
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- Referral -->
+                    <div
+                        class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-base-300"
+                    >
+                        <div class="form-control">
+                            <label class="label py-0.5">
+                                <span class="label-text text-xs"
+                                    >Referred by</span
+                                >
+                            </label>
+                            <input
+                                v-model="referralName"
+                                type="text"
+                                class="input input-sm input-bordered w-full text-xs"
+                                placeholder="Name or code (optional)"
+                            />
+                        </div>
+                        <div class="form-control">
+                            <label class="label py-0.5">
+                                <span class="label-text text-xs"
+                                    >Referral discount (₱)</span
+                                >
+                            </label>
+                            <input
+                                v-model.number="referralDiscount"
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                class="input input-sm input-bordered w-full text-xs"
+                                placeholder="0"
+                            />
+                        </div>
+                    </div>
+                </div>
+
+                <!-- COMMISSION -->
+                <div class="rounded-lg bg-base-200/40 p-3 space-y-3">
+                    <p
+                        class="text-[11px] font-semibold uppercase tracking-wider opacity-60"
+                    >
+                        Commission (internal)
+                    </p>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div class="form-control">
+                            <label class="label py-0.5">
+                                <span class="label-text text-xs">Type</span>
+                            </label>
+                            <select
+                                v-model="commissionType"
+                                class="select select-sm select-bordered w-full text-xs"
+                            >
+                                <option value="fixed">Fixed (₱)</option>
+                                <option value="percentage">
+                                    Percentage (%)
+                                </option>
+                            </select>
+                        </div>
+                        <div class="form-control">
+                            <label class="label py-0.5">
+                                <span class="label-text text-xs">
+                                    {{
+                                        commissionType === "percentage"
+                                            ? "Commission (%)"
+                                            : "Commission (₱)"
+                                    }}
+                                </span>
+                            </label>
+                            <input
+                                v-model.number="commission"
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                class="input input-sm input-bordered w-full text-xs"
+                                placeholder="0"
+                            />
+                            <span
+                                v-if="commission > 0"
+                                class="text-[10px] opacity-60 mt-0.5"
+                            >
+                                = {{ money(commissionAmount) }}
+                            </span>
+                        </div>
+                        <div class="form-control">
+                            <label class="label py-0.5">
+                                <span class="label-text text-xs"
+                                    >Note (optional)</span
+                                >
+                            </label>
+                            <input
+                                v-model="commissionNote"
+                                type="text"
+                                class="input input-sm input-bordered w-full text-xs"
+                                placeholder="e.g. Staff referral"
+                            />
+                        </div>
+                    </div>
+
+                    <p class="text-[10px] opacity-60">
+                        Commission does not affect the customer's total — it's
+                        for internal tracking.
+                    </p>
+                </div>
+
+                <!-- TOTALS -->
+                <div class="rounded-lg bg-base-200/40 p-3 space-y-1">
+                    <div class="flex justify-between text-xs">
+                        <span>Subtotal (before promos)</span>
                         <span class="font-semibold">{{
                             money(subtotalBeforePromo)
                         }}</span>
@@ -1261,27 +1493,61 @@ function formatDate(dateStr) {
                             >−{{ money(promoDiscountTotal) }}</span
                         >
                     </div>
+                    <div
+                        v-if="percentageDiscountAmount > 0"
+                        class="flex justify-between text-[11px] text-info"
+                    >
+                        <span
+                            >Percentage discount ({{
+                                percentageDiscount
+                            }}%)</span
+                        >
+                        <span class="font-semibold"
+                            >−{{ money(percentageDiscountAmount) }}</span
+                        >
+                    </div>
+                    <div
+                        v-if="referralDiscountAmount > 0"
+                        class="flex justify-between text-[11px] text-info"
+                    >
+                        <span>
+                            Referral discount
+                            <span v-if="referralName" class="opacity-60"
+                                >· {{ referralName }}</span
+                            >
+                        </span>
+                        <span class="font-semibold"
+                            >−{{ money(referralDiscountAmount) }}</span
+                        >
+                    </div>
+                    <div
+                        v-if="manualDiscountAmount > 0"
+                        class="flex justify-between text-[11px] text-info"
+                    >
+                        <span>Extra discount</span>
+                        <span class="font-semibold"
+                            >−{{ money(manualDiscountAmount) }}</span
+                        >
+                    </div>
+                    <div
+                        v-if="totalDiscountAmount > 0"
+                        class="flex justify-between border-t border-base-300 pt-1 text-[11px]"
+                    >
+                        <span class="opacity-60">Total discounts</span>
+                        <span class="font-semibold"
+                            >−{{ money(totalDiscountAmount) }}</span
+                        >
+                    </div>
+                    <div
+                        class="flex justify-between border-t border-base-300 pt-1 text-sm font-bold"
+                    >
+                        <span>Total</span>
+                        <span class="text-primary">{{ money(total) }}</span>
+                    </div>
                 </div>
 
-                <div class="grid grid-cols-2 gap-3">
-                    <div class="form-control">
-                        <label class="label py-0.5">
-                            <span class="label-text text-xs"
-                                >Extra Discount (₱)</span
-                            >
-                            <span class="label-text-alt text-[10px] opacity-60"
-                                >applied on top of promos</span
-                            >
-                        </label>
-                        <input
-                            v-model.number="discount"
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            class="input input-sm input-bordered w-full text-xs"
-                        />
-                    </div>
-
+                <!-- PAYMENT METHOD -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div class="form-control">
                         <label class="label py-0.5">
                             <span class="label-text text-xs"
@@ -1298,15 +1564,6 @@ function formatDate(dateStr) {
                             <option value="other">Other</option>
                         </select>
                     </div>
-                </div>
-
-                <div
-                    class="flex justify-between rounded-lg bg-base-200/40 px-3 py-2 text-sm"
-                >
-                    <span class="font-semibold">Total</span>
-                    <span class="font-bold text-primary">{{
-                        money(total)
-                    }}</span>
                 </div>
 
                 <!-- Cash payment -->
@@ -1414,11 +1671,6 @@ function formatDate(dateStr) {
                                     {{ money(denominationTotal) }}
                                 </span>
                             </div>
-                            <p class="mt-1 text-[10px] opacity-60">
-                                The bills you physically received from the
-                                customer. Change is recorded as cash-out
-                                automatically.
-                            </p>
                         </div>
                     </div>
                 </div>
@@ -1552,21 +1804,49 @@ function formatDate(dateStr) {
                         </div>
                     </div>
                     <div
+                        v-if="receiptData.percentage_discount > 0"
+                        class="flex justify-between"
+                    >
+                        <span>Percentage discount</span>
+                        <span
+                            >-{{ money(receiptData.percentage_discount) }}</span
+                        >
+                    </div>
+                    <div
+                        v-if="receiptData.referral_discount > 0"
+                        class="flex justify-between"
+                    >
+                        <span>
+                            Referral
+                            <span v-if="receiptData.referral_name"
+                                >· {{ receiptData.referral_name }}</span
+                            >
+                        </span>
+                        <span>-{{ money(receiptData.referral_discount) }}</span>
+                    </div>
+                    <div
                         v-if="
                             receiptData.discount > 0 &&
                             receiptData.discount !== receiptData.promo_discount
                         "
                         class="flex justify-between"
                     >
-                        <span>Discount</span>
-                        <span
-                            >-{{
+                        <span>Additional discount</span>
+                        <span>
+                            -{{
                                 money(
-                                    receiptData.discount -
-                                        receiptData.promo_discount,
+                                    Math.max(
+                                        0,
+                                        receiptData.discount -
+                                            receiptData.promo_discount -
+                                            (receiptData.percentage_discount ||
+                                                0) -
+                                            (receiptData.referral_discount ||
+                                                0),
+                                    ),
                                 )
-                            }}</span
-                        >
+                            }}
+                        </span>
                     </div>
                     <div class="flex justify-between text-sm font-bold">
                         <span>TOTAL</span>
@@ -1579,6 +1859,18 @@ function formatDate(dateStr) {
                     <div class="flex justify-between">
                         <span>Change</span>
                         <span>{{ money(receiptData.change_due) }}</span>
+                    </div>
+                    <div
+                        v-if="receiptData.commission > 0"
+                        class="mt-2 flex justify-between border-t border-base-300 pt-2 opacity-60"
+                    >
+                        <span>
+                            Commission
+                            <span v-if="receiptData.commission_note"
+                                >· {{ receiptData.commission_note }}</span
+                            >
+                        </span>
+                        <span>{{ money(receiptData.commission) }}</span>
                     </div>
                 </div>
 

@@ -179,6 +179,19 @@
             </td>
         </tr>
     </table>
+    <table class="summary-grid" style="margin-top: 4px;">
+        <tr>
+            <td>
+                <div class="summary-value">{{ number_format($data['summary']['non_sellable_count']) }}</div>
+                <div class="summary-label">Non-Sellable</div>
+            </td>
+            <td colspan="3" style="text-align: left; padding-left: 10px; font-size: 9px; color: #666;">
+                Total Cost: <strong>₱{{ number_format($data['summary']['total_cost'], 2) }}</strong>
+                &nbsp;·&nbsp;
+                Units: <strong>{{ number_format($data['summary']['total_stock']) }}</strong>
+            </td>
+        </tr>
+    </table>
 
     {{-- CATEGORY --}}
     <h2>By Category</h2>
@@ -268,8 +281,17 @@
     @endif
 
     {{-- ALL PRODUCTS --}}
-    <h2>All Products</h2>
-    @if (count($data['products']))
+    @php
+        // Handle both paginator and plain collection
+        if ($data['products'] instanceof \Illuminate\Contracts\Pagination\Paginator) {
+            $products = $data['products']->items();
+        } else {
+            $products = $data['products']->all ?? $data['products'];
+        }
+    @endphp
+
+    <h2>All Products ({{ is_countable($products) ? count($products) : $products->count() }})</h2>
+    @if (count($products))
         <table>
             <thead>
                 <tr>
@@ -280,11 +302,12 @@
                     <th class="center">Unit</th>
                     <th class="right">Price</th>
                     <th class="right">Value</th>
+                    <th class="center">Sellable</th>
                     <th class="center">State</th>
                 </tr>
             </thead>
             <tbody>
-                @foreach ($data['products'] as $p)
+                @foreach ($products as $p)
                     <tr>
                         <td>{{ $p['sku'] }}</td>
                         <td>{{ $p['name'] }}</td>
@@ -293,6 +316,13 @@
                         <td class="center">{{ $p['unit'] }}</td>
                         <td class="right">₱{{ number_format($p['price'], 2) }}</td>
                         <td class="right">₱{{ number_format($p['stock_value'], 2) }}</td>
+                        <td class="center">
+                            @if ($p['sellable'] ?? true)
+                                <span style="color: #2e7d32;">Yes</span>
+                            @else
+                                <span style="color: #b00020;">No</span>
+                            @endif
+                        </td>
                         <td class="center">{{ ucwords(str_replace('_', ' ', $p['state'])) }}</td>
                     </tr>
                 @endforeach

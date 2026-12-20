@@ -1,4 +1,4 @@
-<!-- resources\js\Pages\Teller\TellerReport.vue -->
+<!-- resources/js/Pages/Teller/TellerReport.vue -->
 <script setup>
 import { ref } from "vue";
 import { router } from "@inertiajs/vue3";
@@ -14,9 +14,7 @@ const props = defineProps({
     filters: { type: Object, required: true },
 });
 
-/* ------------------------------------------------------------------ */
-/* Filters                                                             */
-/* ------------------------------------------------------------------ */
+/* Filters */
 const from = ref(props.filters.from ?? "");
 const to = ref(props.filters.to ?? "");
 const cashierId = ref(props.filters.cashier_id ?? "all");
@@ -44,31 +42,22 @@ function clearFilters() {
     applyFilters();
 }
 
-/* ------------------------------------------------------------------ */
-/* Export                                                             */
-/* ------------------------------------------------------------------ */
+/* Export */
 const exportReport = (type) => {
-    // Admin: send the cashier filter unless it's "All Cashiers".
-    // Staff: the backend forces the cashier to their own ID, so we
-    // can safely send nothing.
     const params = new URLSearchParams();
     if (from.value) params.set("from", from.value);
     if (to.value) params.set("to", to.value);
     if (props.isAdmin && cashierId.value !== "all") {
         params.set("cashier_id", cashierId.value);
     }
-
     const routeName =
         type === "excel"
             ? "teller.report.export.excel"
             : "teller.report.export.pdf";
-
     window.location.href = `${route(routeName)}?${params.toString()}`;
 };
 
-/* ------------------------------------------------------------------ */
-/* Summary modal                                                       */
-/* ------------------------------------------------------------------ */
+/* Summary modal */
 const showSummary = ref(false);
 const loadingSummary = ref(false);
 const summaryData = ref(null);
@@ -113,9 +102,7 @@ function printSummary() {
     );
 }
 
-/* ------------------------------------------------------------------ */
-/* Helpers                                                             */
-/* ------------------------------------------------------------------ */
+/* Helpers */
 function money(n) {
     return (
         "₱" +
@@ -157,7 +144,6 @@ function formatDate(dateStr) {
                 </p>
             </div>
 
-            <!-- Export buttons -->
             <div class="flex gap-2 shrink-0">
                 <button
                     type="button"
@@ -267,27 +253,33 @@ function formatDate(dateStr) {
             <p class="mt-1 text-xs opacity-60">Try adjusting your filters.</p>
         </div>
 
-        <!-- Dates table -->
+        <!-- Table -->
         <div v-else class="overflow-hidden rounded-xl bg-base-100/60">
             <div class="overflow-x-auto">
                 <table class="table table-sm">
                     <thead>
                         <tr class="text-[11px] uppercase opacity-70">
-                            <th>Business Date</th>
+                            <th>Date</th>
                             <th v-if="isAdmin">Cashier</th>
-                            <th class="text-center">Transactions</th>
+                            <th class="text-center">Txns</th>
                             <th class="text-right">Revenue</th>
                             <th class="text-right hidden md:table-cell">
-                                Beginning
+                                Discounts
+                            </th>
+                            <th class="text-right hidden lg:table-cell">
+                                Promo
+                            </th>
+                            <th class="text-right hidden lg:table-cell">%</th>
+                            <th class="text-right hidden lg:table-cell">
+                                Referral
+                            </th>
+                            <th class="text-right hidden xl:table-cell">
+                                Commission
                             </th>
                             <th class="text-right hidden md:table-cell">
-                                Cash In
+                                Drawer
                             </th>
-                            <th class="text-right hidden md:table-cell">
-                                Cash Out
-                            </th>
-                            <th class="text-right">Expected Drawer</th>
-                            <th class="text-right">Actions</th>
+                            <th class="text-right">View</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -312,22 +304,46 @@ function formatDate(dateStr) {
                                 {{ money(d.total_revenue) }}
                             </td>
                             <td
-                                class="text-right text-xs hidden md:table-cell text-info"
+                                class="text-right text-xs hidden md:table-cell text-warning"
                             >
-                                {{ money(d.cash_beginning) }}
+                                {{
+                                    d.discount_total > 0
+                                        ? "−" + money(d.discount_total)
+                                        : "—"
+                                }}
+                            </td>
+                            <td class="text-right text-xs hidden lg:table-cell">
+                                {{
+                                    d.promo_discount > 0
+                                        ? money(d.promo_discount)
+                                        : "—"
+                                }}
+                            </td>
+                            <td class="text-right text-xs hidden lg:table-cell">
+                                {{
+                                    d.percentage_discount > 0
+                                        ? money(d.percentage_discount)
+                                        : "—"
+                                }}
+                            </td>
+                            <td class="text-right text-xs hidden lg:table-cell">
+                                {{
+                                    d.referral_discount > 0
+                                        ? money(d.referral_discount)
+                                        : "—"
+                                }}
                             </td>
                             <td
-                                class="text-right text-xs hidden md:table-cell text-success"
+                                class="text-right text-xs hidden xl:table-cell text-info"
                             >
-                                {{ money(d.cash_in) }}
+                                {{
+                                    d.commission_total > 0
+                                        ? money(d.commission_total)
+                                        : "—"
+                                }}
                             </td>
                             <td
-                                class="text-right text-xs hidden md:table-cell text-error"
-                            >
-                                {{ money(d.cash_out) }}
-                            </td>
-                            <td
-                                class="text-right text-xs font-semibold text-primary"
+                                class="text-right text-xs hidden md:table-cell font-semibold text-primary"
                             >
                                 {{ money(d.expected_drawer) }}
                             </td>
@@ -349,10 +365,10 @@ function formatDate(dateStr) {
         </div>
     </div>
 
-    <!-- Summary modal — unchanged -->
+    <!-- Summary modal -->
     <dialog class="modal" :class="{ 'modal-open': showSummary }">
         <div
-            class="modal-box w-11/12 max-w-2xl p-4 sm:p-6 max-h-[90vh] overflow-y-auto"
+            class="modal-box w-11/12 max-w-3xl p-4 sm:p-6 max-h-[92vh] overflow-y-auto"
         >
             <div class="flex items-center justify-between mb-1">
                 <h3 class="text-sm font-bold">
@@ -376,13 +392,14 @@ function formatDate(dateStr) {
             </div>
 
             <div v-else-if="summaryData" class="space-y-4 text-xs">
+                <!-- SALES -->
                 <div>
                     <h4
                         class="mb-2 text-[11px] font-semibold uppercase tracking-wider text-primary"
                     >
                         Sales
                     </h4>
-                    <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
                         <div class="rounded-lg bg-base-200/40 p-2">
                             <div class="text-[10px] opacity-60">
                                 Transactions
@@ -399,7 +416,7 @@ function formatDate(dateStr) {
                         </div>
                         <div class="rounded-lg bg-base-200/40 p-2">
                             <div class="text-[10px] opacity-60">Discounts</div>
-                            <div class="text-sm font-bold">
+                            <div class="text-sm font-bold text-warning">
                                 {{ money(summaryData.sales.discount_total) }}
                             </div>
                         </div>
@@ -414,6 +431,51 @@ function formatDate(dateStr) {
                     </div>
                 </div>
 
+                <!-- DISCOUNT BREAKDOWN -->
+                <div
+                    v-if="
+                        summaryData.sales.promo_discount > 0 ||
+                        summaryData.sales.percentage_discount > 0 ||
+                        summaryData.sales.referral_discount > 0 ||
+                        summaryData.sales.commission_total > 0
+                    "
+                >
+                    <h4
+                        class="mb-2 text-[11px] font-semibold uppercase tracking-wider text-primary"
+                    >
+                        Discounts &amp; Commission
+                    </h4>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        <div class="rounded-lg bg-base-200/40 p-2">
+                            <div class="text-[10px] opacity-60">Promo</div>
+                            <div class="text-sm font-bold text-warning">
+                                {{ money(summaryData.sales.promo_discount) }}
+                            </div>
+                        </div>
+                        <div class="rounded-lg bg-base-200/40 p-2">
+                            <div class="text-[10px] opacity-60">% Discount</div>
+                            <div class="text-sm font-bold text-info">
+                                {{
+                                    money(summaryData.sales.percentage_discount)
+                                }}
+                            </div>
+                        </div>
+                        <div class="rounded-lg bg-base-200/40 p-2">
+                            <div class="text-[10px] opacity-60">Referral</div>
+                            <div class="text-sm font-bold text-info">
+                                {{ money(summaryData.sales.referral_discount) }}
+                            </div>
+                        </div>
+                        <div class="rounded-lg bg-base-200/40 p-2">
+                            <div class="text-[10px] opacity-60">Commission</div>
+                            <div class="text-sm font-bold">
+                                {{ money(summaryData.sales.commission_total) }}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- CASH -->
                 <div>
                     <h4
                         class="mb-2 text-[11px] font-semibold uppercase tracking-wider text-primary"
@@ -450,6 +512,7 @@ function formatDate(dateStr) {
                     </div>
                 </div>
 
+                <!-- PAYMENT METHODS -->
                 <div v-if="summaryData.payment_breakdown.length">
                     <h4
                         class="mb-2 text-[11px] font-semibold uppercase tracking-wider text-primary"
@@ -472,6 +535,7 @@ function formatDate(dateStr) {
                     </div>
                 </div>
 
+                <!-- ITEMS -->
                 <div v-if="summaryData.item_breakdown.length">
                     <h4
                         class="mb-2 text-[11px] font-semibold uppercase tracking-wider text-primary"
@@ -496,8 +560,8 @@ function formatDate(dateStr) {
                                             ? "Service"
                                             : "Product"
                                     }}
-                                    <span v-if="item.item_sku">
-                                        · {{ item.item_sku }}</span
+                                    <span v-if="item.item_sku"
+                                        >· {{ item.item_sku }}</span
                                     >
                                     · {{ item.quantity_sold }} pcs
                                 </div>
@@ -509,6 +573,7 @@ function formatDate(dateStr) {
                     </div>
                 </div>
 
+                <!-- TRANSACTIONS -->
                 <div v-if="summaryData.sales.items.length">
                     <h4
                         class="mb-2 text-[11px] font-semibold uppercase tracking-wider text-primary"
@@ -516,25 +581,67 @@ function formatDate(dateStr) {
                         Transactions
                     </h4>
                     <div
-                        class="max-h-56 overflow-y-auto rounded-lg bg-base-200/40 p-2"
+                        class="max-h-72 overflow-y-auto rounded-lg bg-base-200/40 p-2"
                     >
                         <div
                             v-for="t in summaryData.sales.items"
                             :key="t.reference_no"
-                            class="flex items-center justify-between border-b border-base-300/50 py-1 last:border-0"
+                            class="border-b border-base-300/50 py-2 last:border-0"
                         >
-                            <div class="min-w-0 flex-1 pr-2">
-                                <div class="truncate font-medium">
-                                    {{ t.reference_no }}
+                            <div class="flex items-center justify-between">
+                                <div class="min-w-0 flex-1 pr-2">
+                                    <div class="truncate font-medium">
+                                        {{ t.reference_no }}
+                                    </div>
+                                    <div class="text-[10px] opacity-60">
+                                        {{ t.created_at }} ·
+                                        {{ t.payment_method }} ·
+                                        {{ t.items_count }} item(s)
+                                    </div>
                                 </div>
-                                <div class="text-[10px] opacity-60">
-                                    {{ t.created_at }} ·
-                                    {{ t.payment_method }} ·
-                                    {{ t.items_count }} item(s)
+                                <div class="font-semibold">
+                                    {{ money(t.total) }}
                                 </div>
                             </div>
-                            <div class="font-semibold">
-                                {{ money(t.total) }}
+                            <div
+                                v-if="
+                                    t.discount > 0 ||
+                                    t.commission > 0 ||
+                                    t.referral_name
+                                "
+                                class="mt-1 flex flex-wrap gap-1"
+                            >
+                                <span
+                                    v-if="t.promo_discount > 0"
+                                    class="badge badge-xs badge-warning"
+                                >
+                                    Promo −{{ money(t.promo_discount) }}
+                                </span>
+                                <span
+                                    v-if="t.percentage_discount > 0"
+                                    class="badge badge-xs badge-info"
+                                >
+                                    % −{{ money(t.percentage_discount) }}
+                                </span>
+                                <span
+                                    v-if="t.referral_discount > 0"
+                                    class="badge badge-xs badge-info"
+                                >
+                                    Ref
+                                    <span v-if="t.referral_name"
+                                        >· {{ t.referral_name }}</span
+                                    >
+                                    −{{ money(t.referral_discount) }}
+                                </span>
+                                <span
+                                    v-if="t.commission > 0"
+                                    class="badge badge-xs badge-ghost"
+                                >
+                                    Comm {{ money(t.commission) }}
+                                    <span v-if="t.commission_note"
+                                        >· {{ t.commission_note }}</span
+                                    >
+                                </span>
                             </div>
                         </div>
                     </div>

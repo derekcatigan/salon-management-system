@@ -13,6 +13,10 @@ use Inertia\Inertia;
 
 class AccountController extends Controller
 {
+    /* ================================================================== */
+    /* READ — available to admin AND staff */
+    /* ================================================================== */
+
     public function index()
     {
         return Inertia::render('Manage/ManageAccount', [
@@ -68,10 +72,15 @@ class AccountController extends Controller
         return response()->json($users);
     }
 
+    /* ================================================================== */
+    /* WRITE — admin only */
+    /* ================================================================== */
+
     public function store(Request $request)
     {
-        $data = $request->validate($this->rules(), [], $this->attributes());
+        $this->authorizeAdmin();
 
+        $data = $request->validate($this->rules(), [], $this->attributes());
         $profileData = $this->normalizeProfile($data['profile']);
 
         $user = User::create([
@@ -88,13 +97,14 @@ class AccountController extends Controller
 
     public function update(Request $request, User $user)
     {
+        $this->authorizeAdmin();
+
         $rules = $this->rules(
             ignoreUserId: $user->id,
             ignoreProfileId: optional($user->profile)->id,
         );
 
         $data = $request->validate($rules, [], $this->attributes());
-
         $profileData = $this->normalizeProfile($data['profile']);
 
         $user->update([
@@ -113,18 +123,30 @@ class AccountController extends Controller
 
     public function destroy(User $user)
     {
+        $this->authorizeAdmin();
+
         $user->delete();
 
         return back()->with('success', 'Account deleted successfully.');
     }
 
-    /* ------------------------------------------------------------------ */
-    /* Helpers */
-    /* ------------------------------------------------------------------ */
+    /* ================================================================== */
+    /* GUARDS */
+    /* ================================================================== */
 
-    /**
-     * Shared validation rules for store() and update().
-     */
+    private function authorizeAdmin(): void
+    {
+        $user = auth()->user();
+
+        if (! $user || $user->role !== RoleEnum::Admin) {
+            abort(403, 'Only administrators can manage accounts.');
+        }
+    }
+
+    /* ================================================================== */
+    /* HELPERS */
+    /* ================================================================== */
+
     private function rules(?string $ignoreUserId = null, ?string $ignoreProfileId = null): array
     {
         $emailUnique = $ignoreUserId
@@ -149,10 +171,8 @@ class AccountController extends Controller
             'profile.address' => ['nullable', 'string', 'max:255'],
         ];
 
-        // Full-name uniqueness (first + middle + last + suffix)
         $rules['profile.lastname'][] = new UniqueProfileName($ignoreProfileId);
 
-        // Password only on create
         if (! $ignoreUserId) {
             $rules['password'] = ['required', 'string', 'min:8', 'confirmed', 'max:255'];
         }
@@ -160,9 +180,6 @@ class AccountController extends Controller
         return $rules;
     }
 
-    /**
-     * Friendly attribute names for error messages.
-     */
     private function attributes(): array
     {
         return [
@@ -180,9 +197,6 @@ class AccountController extends Controller
         ];
     }
 
-    /**
-     * Trim + title-case the four name fields. Null-out empty birthdate.
-     */
     private function normalizeProfile(array $profile): array
     {
         $profile['firstname'] = $this->titleCase($profile['firstname'] ?? null);
@@ -197,21 +211,13 @@ class AccountController extends Controller
         return $profile;
     }
 
-    /**
-     * "juan carlos" → "Juan Carlos"
-     * "o'brien" → "O'Brien"
-     * "dela-cruz" → "Dela-Cruz"
-     */
     private function titleCase(?string $value): ?string
     {
         if ($value === null) {
             return null;
         }
-
         $value = trim($value);
 
-        return $value === ''
-            ? null
-            : mb_convert_case($value, MB_CASE_TITLE, 'UTF-8');
+        return $value === '' ? null : mb_convert_case($value, MB_CASE_TITLE, 'UTF-8');
     }
 }

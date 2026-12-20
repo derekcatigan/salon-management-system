@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 #[Fillable([
     'sku', 'name', 'category', 'brand',
     'price', 'cost', 'stock', 'reorder_level', 'sellable',
-    'unit', 'description',
+    'unit', 'content_amount', 'content_unit', 'description',
 ])]
 class Product extends Model
 {
@@ -20,9 +20,10 @@ class Product extends Model
         return [
             'price' => 'decimal:2',
             'cost' => 'decimal:2',
-            'stock' => 'integer',
-            'reorder_level' => 'integer',
+            'stock' => 'decimal:3',
+            'reorder_level' => 'decimal:3',
             'sellable' => 'boolean',
+            'content_amount' => 'decimal:3',
         ];
     }
 
@@ -59,5 +60,10 @@ class Product extends Model
                 ->orWhere('brand', 'like', $term)
                 ->orWhere('category', 'like', $term);
         });
+    }
+
+    public function movements()
+    {
+        return $this->hasMany(StockMovement::class)->orderByDesc('created_at');
     }
 }

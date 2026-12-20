@@ -104,4 +104,33 @@ class Booking extends Model
 
         return $prefix.str_pad((string) $next, 4, '0', STR_PAD_LEFT);
     }
+
+    public function actions()
+    {
+        return $this->hasMany(BookingAction::class)->orderByDesc('created_at');
+    }
+
+    public function isCancellable(): bool
+    {
+        return in_array($this->status, [
+            BookingStatusEnum::Pending,
+            BookingStatusEnum::Confirmed,
+        ], true);
+    }
+
+    public function isReschedulable(): bool
+    {
+        if (! $this->isCancellable()) {
+            return false;
+        }
+
+        // Can't reschedule a booking whose date already passed
+        return $this->booking_date->toDateString() >= now()->toDateString();
+    }
+
+    public function isAutoCancellable(): bool
+    {
+        return $this->status === BookingStatusEnum::Pending
+            && $this->booking_date->toDateString() < now()->toDateString();
+    }
 }

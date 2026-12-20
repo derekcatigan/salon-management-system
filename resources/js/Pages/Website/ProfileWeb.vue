@@ -3,6 +3,7 @@
 import { ref, watch, computed } from "vue";
 import { Head, useForm, usePage } from "@inertiajs/vue3";
 import WebLayout from "@/Layouts/WebLayout.vue";
+import BirthdatePicker from "@/Components/BirthdatePicker.vue";
 
 defineOptions({ layout: WebLayout });
 
@@ -103,6 +104,17 @@ const initials = () => {
     const l = profileForm.lastname?.charAt(0) ?? "";
     const e = props.profile.email?.charAt(0) ?? "?";
     return (f + l || e).toUpperCase();
+};
+
+const formatBirthdate = (iso) => {
+    if (!iso) return "—";
+    const d = new Date(iso + "T00:00:00");
+    if (isNaN(d.getTime())) return "—";
+    return d.toLocaleDateString("en-US", {
+        month: "long",
+        day: "numeric",
+        year: "numeric",
+    });
 };
 </script>
 
@@ -244,7 +256,11 @@ const initials = () => {
                                         >Birthdate</span
                                     >
                                     <span class="font-medium truncate">
-                                        {{ profileForm.birthdate || "—" }}
+                                        {{
+                                            formatBirthdate(
+                                                profileForm.birthdate,
+                                            )
+                                        }}
                                     </span>
                                 </div>
                                 <div
@@ -468,22 +484,14 @@ const initials = () => {
                                 <!-- Birthdate -->
                                 <div class="flex flex-col gap-1.5">
                                     <label
-                                        for="birthdate"
                                         class="text-sm font-medium"
                                         style="color: #4a2b2b"
                                     >
                                         Birthdate
                                     </label>
-                                    <input
-                                        id="birthdate"
+                                    <BirthdatePicker
                                         v-model="profileForm.birthdate"
-                                        type="date"
-                                        class="input input-bordered w-full rounded-md"
-                                        style="border-color: #ead9dc"
-                                        :class="{
-                                            'input-error':
-                                                profileForm.errors.birthdate,
-                                        }"
+                                        placeholder="Tap to pick your birthdate"
                                     />
                                     <p
                                         v-if="profileForm.errors.birthdate"

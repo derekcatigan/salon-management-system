@@ -1,4 +1,4 @@
-<!-- resources\js\Pages\Reports\SalesReport.vue -->
+<!-- resources/js/Pages/Reports/SalesReport.vue -->
 <script setup>
 import { ref, computed } from "vue";
 import { Head, Link, router } from "@inertiajs/vue3";
@@ -18,9 +18,7 @@ const props = defineProps({
     filters: { type: Object, required: true },
 });
 
-/* ------------------------------------------------------------------ */
-/* Filters                                                            */
-/* ------------------------------------------------------------------ */
+/* Filters */
 const from = ref(props.filters.from ?? "");
 const to = ref(props.filters.to ?? "");
 const payment = ref(props.filters.payment ?? "");
@@ -63,9 +61,7 @@ function clearFilters() {
     );
 }
 
-/* ------------------------------------------------------------------ */
-/* Export                                                             */
-/* ------------------------------------------------------------------ */
+/* Export */
 const exportReport = (type) => {
     const params = new URLSearchParams();
     if (from.value) params.set("from", from.value);
@@ -81,9 +77,7 @@ const exportReport = (type) => {
     window.location.href = `${route(routeName)}?${params.toString()}`;
 };
 
-/* ------------------------------------------------------------------ */
-/* Helpers                                                            */
-/* ------------------------------------------------------------------ */
+/* Helpers */
 function money(n) {
     return (
         "₱" +
@@ -111,10 +105,7 @@ function formatShortDate(dateStr) {
     const dateOnly = String(dateStr).split(" ")[0].split("T")[0];
     const d = new Date(dateOnly + "T00:00:00");
     if (isNaN(d.getTime())) return "";
-    return d.toLocaleDateString("en-PH", {
-        month: "short",
-        day: "numeric",
-    });
+    return d.toLocaleDateString("en-PH", { month: "short", day: "numeric" });
 }
 
 function barHeight(total) {
@@ -137,6 +128,13 @@ const paymentBadge = (method) => {
 
 const hasTransactions = computed(
     () => (props.transactions?.data ?? []).length > 0,
+);
+
+const hasDiscounts = computed(
+    () =>
+        props.summary.promo_discount > 0 ||
+        props.summary.percentage_discount > 0 ||
+        props.summary.referral_discount > 0,
 );
 </script>
 
@@ -169,7 +167,6 @@ const hasTransactions = computed(
                 </p>
             </div>
 
-            <!-- EXPORT BUTTONS -->
             <div class="flex gap-2">
                 <button
                     type="button"
@@ -196,9 +193,9 @@ const hasTransactions = computed(
         <div class="rounded-xl bg-base-100/60 p-3 sm:p-4">
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
                 <div class="form-control">
-                    <label class="label py-0.5">
-                        <span class="label-text text-xs">From</span>
-                    </label>
+                    <label class="label py-0.5"
+                        ><span class="label-text text-xs">From</span></label
+                    >
                     <input
                         v-model="from"
                         type="date"
@@ -207,9 +204,9 @@ const hasTransactions = computed(
                 </div>
 
                 <div class="form-control">
-                    <label class="label py-0.5">
-                        <span class="label-text text-xs">To</span>
-                    </label>
+                    <label class="label py-0.5"
+                        ><span class="label-text text-xs">To</span></label
+                    >
                     <input
                         v-model="to"
                         type="date"
@@ -218,9 +215,11 @@ const hasTransactions = computed(
                 </div>
 
                 <div class="form-control">
-                    <label class="label py-0.5">
-                        <span class="label-text text-xs">Payment Method</span>
-                    </label>
+                    <label class="label py-0.5"
+                        ><span class="label-text text-xs"
+                            >Payment Method</span
+                        ></label
+                    >
                     <select
                         v-model="payment"
                         class="select select-sm select-bordered w-full text-xs"
@@ -236,9 +235,9 @@ const hasTransactions = computed(
                 </div>
 
                 <div class="form-control">
-                    <label class="label py-0.5">
-                        <span class="label-text text-xs">Cashier</span>
-                    </label>
+                    <label class="label py-0.5"
+                        ><span class="label-text text-xs">Cashier</span></label
+                    >
                     <select
                         v-model="cashierId"
                         class="select select-sm select-bordered w-full text-xs"
@@ -269,7 +268,7 @@ const hasTransactions = computed(
             </div>
         </div>
 
-        <!-- Summary tiles -->
+        <!-- Primary Summary -->
         <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <div class="rounded-xl bg-base-100/60 p-3 sm:p-4">
                 <p
@@ -314,7 +313,62 @@ const hasTransactions = computed(
             </div>
         </div>
 
-        <!-- Daily trend -->
+        <!-- Discount & Commission Breakdown -->
+        <div class="rounded-xl bg-base-100/60 p-3 sm:p-4">
+            <h2 class="text-sm font-bold mb-3">Discounts &amp; Commission</h2>
+            <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <div class="rounded-lg bg-base-200/40 p-3">
+                    <p
+                        class="text-[10px] uppercase tracking-wider opacity-60 font-medium"
+                    >
+                        Promo
+                    </p>
+                    <p class="text-lg font-bold text-warning mt-1">
+                        {{ money(summary.promo_discount) }}
+                    </p>
+                </div>
+                <div class="rounded-lg bg-base-200/40 p-3">
+                    <p
+                        class="text-[10px] uppercase tracking-wider opacity-60 font-medium"
+                    >
+                        % Discount
+                    </p>
+                    <p class="text-lg font-bold text-info mt-1">
+                        {{ money(summary.percentage_discount) }}
+                    </p>
+                </div>
+                <div class="rounded-lg bg-base-200/40 p-3">
+                    <p
+                        class="text-[10px] uppercase tracking-wider opacity-60 font-medium"
+                    >
+                        Referral
+                    </p>
+                    <p class="text-lg font-bold text-info mt-1">
+                        {{ money(summary.referral_discount) }}
+                    </p>
+                </div>
+                <div class="rounded-lg bg-base-200/40 p-3">
+                    <p
+                        class="text-[10px] uppercase tracking-wider opacity-60 font-medium"
+                    >
+                        Commission
+                    </p>
+                    <p class="text-lg font-bold mt-1">
+                        {{ money(summary.commission) }}
+                    </p>
+                </div>
+            </div>
+            <div
+                class="mt-3 flex items-center justify-between rounded-lg bg-primary/5 px-3 py-2 text-sm"
+            >
+                <span class="opacity-70">Net Sales (Gross − Commission)</span>
+                <span class="font-bold text-primary">{{
+                    money(summary.net_sales)
+                }}</span>
+            </div>
+        </div>
+
+        <!-- Daily Trend -->
         <div class="rounded-xl bg-base-100/60 p-3 sm:p-4">
             <div class="flex items-center justify-between mb-3">
                 <h2 class="text-sm font-bold">Daily Revenue Trend</h2>
@@ -355,9 +409,9 @@ const hasTransactions = computed(
             </div>
         </div>
 
-        <!-- Two-column split: payment + cashier + top items -->
+        <!-- Three-column breakdown -->
         <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
-            <!-- Payment breakdown -->
+            <!-- Payment -->
             <div class="rounded-xl bg-base-100/60 p-3 sm:p-4">
                 <h2 class="text-sm font-bold mb-3">By Payment Method</h2>
                 <div
@@ -379,18 +433,26 @@ const hasTransactions = computed(
                             >
                                 {{ p.payment_method }}
                             </span>
-                            <span class="text-xs opacity-60">
-                                {{ p.count }}x
-                            </span>
+                            <span class="text-xs opacity-60"
+                                >{{ p.count }}x</span
+                            >
                         </div>
-                        <span class="text-sm font-semibold shrink-0">
-                            {{ money(p.total) }}
-                        </span>
+                        <div class="text-right shrink-0">
+                            <p class="text-sm font-semibold">
+                                {{ money(p.total) }}
+                            </p>
+                            <p
+                                v-if="p.discount > 0"
+                                class="text-[10px] text-warning"
+                            >
+                                −{{ money(p.discount) }}
+                            </p>
+                        </div>
                     </div>
                 </div>
             </div>
 
-            <!-- Cashier breakdown -->
+            <!-- Cashier -->
             <div class="rounded-xl bg-base-100/60 p-3 sm:p-4">
                 <h2 class="text-sm font-bold mb-3">By Cashier</h2>
                 <div
@@ -403,7 +465,7 @@ const hasTransactions = computed(
                     <div
                         v-for="c in cashierBreakdown"
                         :key="c.cashier_id"
-                        class="flex items-center justify-between gap-2"
+                        class="flex items-start justify-between gap-2"
                     >
                         <div class="min-w-0">
                             <p class="text-xs font-medium truncate">
@@ -412,15 +474,21 @@ const hasTransactions = computed(
                             <p class="text-[10px] opacity-60">
                                 {{ c.count }} sale{{ c.count === 1 ? "" : "s" }}
                             </p>
+                            <p
+                                v-if="c.commission > 0"
+                                class="text-[10px] opacity-60"
+                            >
+                                Commission: {{ money(c.commission) }}
+                            </p>
                         </div>
-                        <span class="text-sm font-semibold shrink-0">
-                            {{ money(c.total) }}
-                        </span>
+                        <span class="text-sm font-semibold shrink-0">{{
+                            money(c.total)
+                        }}</span>
                     </div>
                 </div>
             </div>
 
-            <!-- Top items -->
+            <!-- Top Items -->
             <div class="rounded-xl bg-base-100/60 p-3 sm:p-4">
                 <h2 class="text-sm font-bold mb-3">Top Items</h2>
                 <div
@@ -439,9 +507,8 @@ const hasTransactions = computed(
                             <div class="flex items-center gap-1">
                                 <span
                                     class="text-[10px] opacity-60 w-4 shrink-0"
+                                    >#{{ i + 1 }}</span
                                 >
-                                    #{{ i + 1 }}
-                                </span>
                                 <p class="text-xs font-medium truncate">
                                     {{ item.item_name }}
                                 </p>
@@ -458,9 +525,9 @@ const hasTransactions = computed(
                                 · {{ item.quantity_sold }} sold
                             </p>
                         </div>
-                        <span class="text-sm font-semibold shrink-0">
-                            {{ money(item.total_sales) }}
-                        </span>
+                        <span class="text-sm font-semibold shrink-0">{{
+                            money(item.total_sales)
+                        }}</span>
                     </div>
                 </div>
             </div>
@@ -470,9 +537,9 @@ const hasTransactions = computed(
         <div class="rounded-xl bg-base-100/60 p-3 sm:p-4">
             <div class="flex items-center justify-between mb-3">
                 <h2 class="text-sm font-bold">Transactions</h2>
-                <span class="text-[11px] opacity-60">
-                    {{ transactions.total }} total
-                </span>
+                <span class="text-[11px] opacity-60"
+                    >{{ transactions.total }} total</span
+                >
             </div>
 
             <div
@@ -490,7 +557,10 @@ const hasTransactions = computed(
                             <th class="hidden sm:table-cell">Date</th>
                             <th class="hidden md:table-cell">Cashier</th>
                             <th class="hidden lg:table-cell">Payment</th>
-                            <th class="text-center">Items</th>
+                            <th class="text-right">Discounts</th>
+                            <th class="text-right hidden xl:table-cell">
+                                Commission
+                            </th>
                             <th class="text-right">Total</th>
                         </tr>
                     </thead>
@@ -508,9 +578,9 @@ const hasTransactions = computed(
                             </td>
                             <td class="text-xs hidden sm:table-cell">
                                 {{ formatDate(t.business_date) }}
-                                <span class="text-[10px] opacity-60 ml-1">
-                                    {{ t.created_at }}
-                                </span>
+                                <span class="text-[10px] opacity-60 ml-1">{{
+                                    t.created_at
+                                }}</span>
                             </td>
                             <td
                                 class="text-xs hidden md:table-cell truncate max-w-40"
@@ -525,8 +595,17 @@ const hasTransactions = computed(
                                     {{ t.payment_method }}
                                 </span>
                             </td>
-                            <td class="text-center text-xs">
-                                {{ t.items_count }}
+                            <td class="text-right text-xs">
+                                <span v-if="t.discount > 0" class="text-warning"
+                                    >−{{ money(t.discount) }}</span
+                                >
+                                <span v-else class="opacity-40">—</span>
+                            </td>
+                            <td class="text-right text-xs hidden xl:table-cell">
+                                <span v-if="t.commission > 0">{{
+                                    money(t.commission)
+                                }}</span>
+                                <span v-else class="opacity-40">—</span>
                             </td>
                             <td class="text-right text-xs font-semibold">
                                 {{ money(t.total) }}
@@ -536,7 +615,6 @@ const hasTransactions = computed(
                 </table>
             </div>
 
-            <!-- Pagination -->
             <div
                 v-if="transactions.links && transactions.links.length > 3"
                 class="mt-4 flex justify-center"

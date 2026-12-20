@@ -5,7 +5,6 @@ use App\Http\Controllers\Appointment\AppointmentController;
 use App\Http\Controllers\Appointment\AppointmentHistoryController;
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Dashboard\AdminDashboardController;
-use App\Http\Controllers\Dashboard\CashierDashboardController;
 use App\Http\Controllers\Dashboard\StaffDashboardController;
 use App\Http\Controllers\Manage\AccountController;
 use App\Http\Controllers\Manage\BookingController;
@@ -111,14 +110,6 @@ Route::middleware('auth')->group(function () {
             Route::get('/admin/dashboard', 'index')->name('admin.dashboard.index');
         });
 
-        Route::controller(AccountController::class)->group(function () {
-            Route::get('/manage/account', 'index')->name('manage.account');
-            Route::get('/manage/account/search', 'search')->name('manage.account.search');
-            Route::post('/manage/account', 'store')->name('manage.account.store');
-            Route::put('/manage/account/{user}', 'update')->name('manage.account.update');
-            Route::delete('/manage/account/{user}', 'destroy')->name('manage.account.destroy');
-        });
-
         Route::controller(ServiceController::class)->group(function () {
             Route::get('/manage/services', 'index')->name('manage.service.index');
             Route::post('/manage/services', 'store')->name('manage.service.store');
@@ -135,6 +126,13 @@ Route::middleware('auth')->group(function () {
             Route::get('/reports/sales/export/excel', 'exportSalesExcel')->name('report.sales.export.excel');
             Route::get('/reports/sales/export/pdf', 'exportSalesPdf')->name('report.sales.export.pdf');
         });
+
+        Route::controller(PromoController::class)->group(function () {
+            Route::get('/manage/promo', 'index')->name('manage.promo.index');
+            Route::post('/manage/promo', 'store')->name('manage.promo.store');
+            Route::put('/manage/promo/{promo}', 'update')->name('manage.promo.update');
+            Route::delete('/manage/promo/{promo}', 'destroy')->name('manage.promo.destroy');
+        });
     });
 
     // Staff Access Routes
@@ -142,27 +140,25 @@ Route::middleware('auth')->group(function () {
         Route::controller(StaffDashboardController::class)->group(function () {
             Route::get('/staff/dashboard', 'index')->name('staff.dashboard.index');
         });
-
-        Route::controller(CashierDashboardController::class)->group(function () {
-            Route::get('/cashier/dashboard', 'index')->name('cashier.dashboard.index');
-        });
-
-        Route::controller(TellerController::class)->group(function () {
-            Route::get('/cashier/teller', 'index')->name('teller.index');
-            Route::post('/cashier/teller/checkout', 'checkout')->name('teller.checkout');
-            Route::get('/cashier/teller/receipt/{sale}', 'receipt')->name('teller.receipt');
-            Route::get('/cashier/teller/receipt/{sale}/print', 'printReceipt')->name('teller.receipt.print');
-            Route::post('/cashier/teller/denomination', 'denomination')->name('teller.denomination');
-        });
     });
 
     // Shared Route Access (Admin & Staff)
     Route::middleware('role:admin,staff')->group(function () {
+        Route::controller(AccountController::class)->group(function () {
+            Route::get('/manage/account', 'index')->name('manage.account');
+            Route::get('/manage/account/search', 'search')->name('manage.account.search');
+            Route::post('/manage/account', 'store')->name('manage.account.store');
+            Route::put('/manage/account/{user}', 'update')->name('manage.account.update');
+            Route::delete('/manage/account/{user}', 'destroy')->name('manage.account.destroy');
+        });
+
         Route::controller(InventoryController::class)->group(function () {
             Route::get('/manage/inventory', 'index')->name('manage.inventory');
+            Route::get('/manage/inventory/next-sku', 'nextSku')->name('manage.inventory.next_sku');
             Route::put('/manage/inventory/{product}', 'update')->name('manage.inventory.update');
             Route::delete('/manage/inventory/{product}', 'destroy')->name('manage.inventory.destroy');
             Route::post('/manage/inventory/{product}/adjust', 'adjustStock')->name('manage.inventory.adjust');
+            Route::get('/manage/inventory/{product}/history', 'show')->name('manage.inventory.history');
         });
 
         Route::controller(ScheduleController::class)->group(function () {
@@ -174,13 +170,8 @@ Route::middleware('auth')->group(function () {
         Route::controller(BookingController::class)->group(function () {
             Route::get('/manage/booking', 'index')->name('manage.booking.index');
             Route::patch('/manage/booking/{booking}/status', 'updateStatus')->name('manage.booking.status');
-        });
-
-        Route::controller(PromoController::class)->group(function () {
-            Route::get('/manage/promo', 'index')->name('manage.promo.index');
-            Route::post('/manage/promo', 'store')->name('manage.promo.store');
-            Route::put('/manage/promo/{promo}', 'update')->name('manage.promo.update');
-            Route::delete('/manage/promo/{promo}', 'destroy')->name('manage.promo.destroy');
+            Route::post('/manage/booking/{booking}/actions', 'storeAction')->name('manage.booking.actions.store');
+            Route::patch('/manage/booking/actions/{action}', 'updateAction')->name('manage.booking.actions.update');
         });
 
         Route::controller(ReportController::class)->group(function () {
@@ -188,6 +179,14 @@ Route::middleware('auth')->group(function () {
             Route::get('/reports/inventory', 'inventory')->name('report.inventory.index');
             Route::get('/reports/inventory/export/excel', 'exportInventoryExcel')->name('report.inventory.export.excel');
             Route::get('/reports/inventory/export/pdf', 'exportInventoryPdf')->name('report.inventory.export.pdf');
+        });
+
+        Route::controller(TellerController::class)->group(function () {
+            Route::get('/cashier/teller', 'index')->name('teller.index');
+            Route::post('/cashier/teller/checkout', 'checkout')->name('teller.checkout');
+            Route::get('/cashier/teller/receipt/{sale}', 'receipt')->name('teller.receipt');
+            Route::get('/cashier/teller/receipt/{sale}/print', 'printReceipt')->name('teller.receipt.print');
+            Route::post('/cashier/teller/denomination', 'denomination')->name('teller.denomination');
         });
 
         Route::controller(TellerReportController::class)->group(function () {
@@ -208,6 +207,10 @@ Route::middleware('auth')->group(function () {
             ->name('appointment.web.store');
         Route::patch('/mi-bella-la-vida/book-appointment/{booking}', [AppointmentController::class, 'update'])
             ->name('appointment.web.update');
+        Route::post('/mi-bella-la-vida/book-appointment/{booking}/cancel', [AppointmentController::class, 'cancel'])
+            ->name('appointment.web.cancel');
+        Route::patch('/mi-bella-la-vida/book-appointment/{booking}/reschedule', [AppointmentController::class, 'reschedule'])
+            ->name('appointment.web.reschedule');
 
         Route::controller(AppointmentHistoryController::class)->group(function () {
             Route::get('/mi-bella-la-vida/view-appointment-history', 'index')->name('appointment.history.index');

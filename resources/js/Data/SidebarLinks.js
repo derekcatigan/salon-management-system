@@ -51,6 +51,16 @@ export const SidebarLinks = {
                 },
             ],
         },
+        {
+            category: "Cahier",
+            links: [
+                {
+                    label: "Teller",
+                    link: "/cashier/teller",
+                    icon: "hgi hgi-stroke hgi-rounded hgi-hand-coins",
+                },
+            ],
+        },
     ],
     staff: [
         {
@@ -72,6 +82,11 @@ export const SidebarLinks = {
             category: "Management",
             links: [
                 {
+                    label: "Manage Account",
+                    link: "/manage/account",
+                    icon: "hgi hgi-stroke hgi-rounded hgi-user-multiple-03",
+                },
+                {
                     label: "Manage Inventory",
                     link: "/manage/inventory",
                     icon: "hgi hgi-stroke hgi-rounded hgi-catalogue",
@@ -85,11 +100,6 @@ export const SidebarLinks = {
                     label: "Manage Schedule",
                     link: "/manage/booking-schedule",
                     icon: "hgi hgi-stroke hgi-rounded hgi-calendar-03",
-                },
-                {
-                    label: "Manage Promo",
-                    link: "/manage/promo",
-                    icon: "hgi hgi-stroke hgi-rounded hgi-promotion",
                 },
             ],
         },
